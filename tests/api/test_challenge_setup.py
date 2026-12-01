@@ -144,3 +144,18 @@ def test_G31_relink_all_takes_new_ids_by_name_after_gogs_reinstall(client, new_c
     assert (e["repo_id"], e["repo_owner_id"]) == (7001, 901)
     assert not db.get_setting("gogs.ids_reset")
     assert db.one("SELECT 1 FROM audit WHERE action='gogs.relink_all'") is not None
+
+
+def test_L01_open_check_explains_with_numbers(client, cfg):
+    """The control panel's 'Ready to open?' list: problems block, warnings advise, details carry the numbers."""
+    import json as _json
+    setup_teacher(client, cfg)
+    new_challenge(client, "fruit-2026")
+    r = client.get("/api/challenges/fruit-2026/open-check").json()
+    assert "final_empty" in r["problems"] and any(c in r["problems"] for c in ("live_below_n", "pool_small"))
+    code = "live_below_n" if "live_below_n" in r["problems"] else "pool_small"
+    assert r["details"][code]["have"] == 0 and r["details"][code]["need"] >= 1
+    assert r["details"]["final_empty"] == {"have": 0, "need": 1}
+    texts = _json.load(open("static/texts/en.json"))
+    for c in r["problems"] + r["warnings"]:
+        assert f"control.problem.{c.split(':')[0]}" in texts, c                 # every item has plain words

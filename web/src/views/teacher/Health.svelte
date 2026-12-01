@@ -1,7 +1,10 @@
 <!--
   Health.svelte
   Shows: Is the machine fit to run evals: engine, sandbox, Gogs, disk, clock, job queue, audit chain, and a Calibrate button when the machine needs it.
-  API data: GET /api/admin/health (refreshed every 15 s), POST /api/admin/calibrate -> {ok, checks[]}.
+         Backups: the last nightly backup, and the optional backup passphrase (O-41) — set, change or remove it
+         (the teacher's password is asked; the passphrase is never shown again).
+  API data: GET /api/admin/health (refreshed every 15 s), POST /api/admin/calibrate -> {ok, checks[]},
+         GET/PUT /api/admin/backup-passphrase {password, passphrase}.
 -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
@@ -12,6 +15,7 @@
   import { tapi, errText } from '../../lib/api/teacher';
   import { clock } from '../../lib/format';
   import { toast } from '../../lib/toast.svelte';
+  import Confirm from '../../lib/components/teacher/Confirm.svelte';
 
   let { slug }: { slug: string } = $props();
   let h = $state<any>(null);
@@ -29,6 +33,17 @@
   const queue = $derived(h ? Object.entries(h.queue as Record<string, number>) : []);
   const qn = $derived(queue.reduce((a, [, n]) => a + n, 0));
   const gst = $derived(h?.gogs?.state ?? 'unknown');
+  let ppSet = $state<boolean | null>(null);
+  let ppAsk = $state<'set' | 'clear' | null>(null);
+  let pp1 = $state('');
+  let pp2 = $state('');
+  $effect(() => { untrack(() => { void tapi.get('/api/admin/backup-passphrase').then((r) => (ppSet = r.set)).catch(() => {}); }); });
+  const ppOk = $derived(pp1.length >= 8 && pp1.length <= 200 && pp1 === pp2);
+  async function savePassphrase(password: string) {
+    const r = await tapi.put('/api/admin/backup-passphrase', { password, passphrase: ppAsk === 'clear' ? '' : pp1 });
+    ppSet = r.set; pp1 = ''; pp2 = '';
+    toast(tt(r.set ? 'health.pp_saved' : 'health.pp_cleared'));
+  }
 </script>
 
 <div class="page">
@@ -48,6 +63,7 @@
       <div class="t-tile" class:ok={h.sandbox_ok} class:wait={!h.sandbox_ok}><b class="sm"><Icon name="shield-check" size={16} /> {h.sandbox_ok ? tt('health.ok') : tt('health.not_ready')}</b><span>{tt('health.sandbox')}</span></div>
       <div class="t-tile" class:ok={gst === 'ok'} class:wait={gst !== 'ok' && gst !== 'unknown'} class:grey={gst === 'unknown'}><b class="sm"><Icon name="link-2" size={16} /> {tt(`gogs.state.${gst}`)}</b><span>{tt('health.gogs')}</span></div>
       <div class="t-tile" class:wait={h.disk.free_gb < 5}><b>{h.disk.free_gb}<small> GB</small></b><span>{tt('health.disk', { total: h.disk.total_gb })}</span></div>
+      {#if h.engine_disk}<div class="t-tile" class:wait={h.engine_disk.state !== 'ok'}><b>{h.engine_disk.free_gb}<small> GB</small></b><span>{tt('health.engine_disk')}</span></div>{/if}
       <div class="t-tile" class:wait={!!h.clock_jump}><b class="sm"><Icon name="clock" size={16} /> {h.clock_jump ? tt('health.jump') : tt('health.steady')}</b><span>{tt('health.clock')}</span></div>
       <div class="t-tile"><b>{qn}</b><span>{tt('health.queue')}</span></div>
       <div class="t-tile" class:ok={h.audit_chain_ok} class:wait={!h.audit_chain_ok}><b class="sm"><Icon name="clipboard-list" size={16} /> {h.audit_chain_ok ? tt('health.ok') : tt('health.broken')}</b><span>{tt('health.chain')}</span></div>
@@ -57,6 +73,22 @@
     {#if !h.needs_calibration}
       <div class="t-bar"><button class="btn" disabled={busy} onclick={calibrate}><Icon name="gauge" size={15} />{busy ? tt('health.calibrating') : tt('health.calibrate_again')}</button><span class="faint">{tt('health.cal_hint')}</span></div>
     {/if}
+    <section class="t-card glass bk">
+      <header><span class="t-ico"><Icon name="save" size={16} /></span><h2>{tt('health.backups')}</h2></header>
+      {#if h.backup}
+        <p class={h.backup.ok ? 't-info' : 't-warn'}><Icon name={h.backup.ok ? 'circle-check' : 'triangle-exclamation-point'} size={14} />
+          {h.backup.ok ? tt('health.bk_ok', { at: clock(h.backup.at) }) : tt('health.bk_fail', { e: h.backup.error ?? '' })}</p>
+      {:else}<p class="t-note">{tt('health.bk_none')}</p>{/if}
+      <div class="t-fld"><b>{tt('health.pp_title')}</b>
+        <small>{ppSet ? tt('health.pp_on') : tt('health.pp_off')}</small></div>
+      <div class="pp">
+        <input class="input" type="password" autocomplete="new-password" bind:value={pp1} placeholder={tt('health.pp_new')} aria-label={tt('health.pp_new')} />
+        <input class="input" type="password" autocomplete="new-password" bind:value={pp2} placeholder={tt('health.pp_again')} aria-label={tt('health.pp_again')} />
+        <button class="btn" disabled={!ppOk} onclick={() => (ppAsk = 'set')}><Icon name="lock" size={15} />{ppSet ? tt('health.pp_change') : tt('health.pp_set')}</button>
+        {#if ppSet}<button class="btn ghost" onclick={() => (ppAsk = 'clear')}>{tt('health.pp_clear')}</button>{/if}
+      </div>
+      <p class="t-note">{tt('health.pp_hint')}</p>
+    </section>
     {#if cal}
       <section class="t-card glass" aria-live="polite">
         <header><span class="chip {cal.ok ? 'ok' : 'wait'}">{cal.ok ? tt('health.cal_ok') : tt('health.cal_fail')}</span></header>
@@ -66,4 +98,7 @@
   {/if}
 </div>
 
-<style> .cal { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } small { font-size: 0.7em; color: var(--t3); } .hl { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .t-tile b.sm { display: inline-flex; align-items: center; gap: 6px; } </style>
+{#if ppAsk}<Confirm title={ppAsk === 'clear' ? tt('health.pp_clear') : tt('health.pp_title')} text={ppAsk === 'clear' ? tt('health.pp_clear_text') : tt('health.pp_set_text')} password
+  run={async (v) => { await savePassphrase(v.password); }} onclose={() => (ppAsk = null)} />{/if}
+
+<style> .pp { display: flex; gap: 8px; flex-wrap: wrap; } .pp .input { flex: 1 1 180px; } .bk { display: flex; flex-direction: column; gap: 10px; } .cal { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } small { font-size: 0.7em; color: var(--t3); } .hl { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .t-tile b.sm { display: inline-flex; align-items: center; gap: 6px; } </style>

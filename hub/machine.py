@@ -87,6 +87,44 @@ def check_engine() -> bool | None:
     return alive
 
 
+# ------------------------------------------------------------------------------------------- engine disk (O-36)
+ENGINE_LOW_BYTES = 5 * 10 ** 9          # below: clean up finished sandbox containers + unused image layers, alert
+ENGINE_FULL_BYTES = 2 * 10 ** 9         # below (after the clean-up): live evals pause (skip reason engine_disk_low)
+
+
+def engine_disk_state() -> str:
+    """'ok', 'low' or 'full' from the last check (O-36). Unknown counts as ok: never block on a guess."""
+    return (db.get_setting("engine_disk", None) or {}).get("state", "ok")
+
+
+def check_engine_disk() -> str:
+    """O-36: measure the engine's data-root; under 5 GB first free space safely (Engine.prune_space), then record
+    the state for the scheduler (skip under 2 GB), the Home alert and the Health page. State changes are audited."""
+    eng = app_state.engine()
+    free_fn = getattr(eng, "data_root_free", None)
+    if free_fn is None:
+        return engine_disk_state()
+    try:
+        free = free_fn()
+        pruned = 0
+        if free is not None and free < ENGINE_LOW_BYTES:
+            pruned = eng.prune_space()
+            free = free_fn()
+    except Exception:
+        log.exception("engine disk check")
+        return engine_disk_state()
+    if free is None:
+        return engine_disk_state()
+    state = "ok" if free >= ENGINE_LOW_BYTES else "low" if free >= ENGINE_FULL_BYTES else "full"
+    prev = engine_disk_state()
+    db.set_setting("engine_disk", {"state": state, "free_gb": round(free / 1e9, 1), "at": clock.iso(),
+                                   "pruned": pruned})
+    if state != prev:
+        audit.log(f"machine.engine_disk_{state}", object_kind="machine", object_id="engine",
+                  before={"state": prev}, after={"state": state, "free_gb": round(free / 1e9, 1), "pruned": pruned})
+    return state
+
+
 # ------------------------------------------------------------------------------------------- drift (O-56)
 def finished_live_evals() -> int:
     return db.scalar("SELECT count(*) FROM evals WHERE kind='live' AND state IN ('done','partial','not_counted')", (), 0)

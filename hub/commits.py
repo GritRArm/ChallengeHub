@@ -346,7 +346,7 @@ def load_test(ch: dict, snapshot_dir: Path) -> tuple[str, str] | None:
     sample = [p["id"] for p in gt_store.usable_pool(ch["id"], "sample")][:2]
     imgs = [ImageIn(ref=str(i), data=blobs().read(db.scalar("SELECT sha FROM images WHERE id=?", (i,))))
             for i in sample]
-    with runslots.allocator().take(s["cores"]) as cpuset:
+    with runslots.allocator().take(s["cores"], kind="commit") as cpuset:
         r = run_snapshot(engine(), snapshot_dir, imgs,
                          Limits(cpuset=cpuset, memory_mb=s["memory_mb"], init_timeout_s=float(s["load_timeout_s"]),
                                 image_timeout_s=float(s["image_timeout_s"]) * 3), run_label="loadtest")
@@ -575,7 +575,7 @@ def preflight_job(payload: dict, job: jobs.Job) -> dict:
     imgs = [ImageIn(ref=str(p["id"]), data=blobs().read(db.scalar("SELECT sha FROM images WHERE id=?", (p["id"],))))
             for p in sample]
     try:
-        with runslots.allocator().take(s["cores"]) as cpuset:
+        with runslots.allocator().take(s["cores"], kind="preflight") as cpuset:
             r = run_snapshot(engine(), res.snapshot_dir, imgs,
                              Limits(cpuset=cpuset, memory_mb=s["memory_mb"], init_timeout_s=float(s["load_timeout_s"]),
                                     image_timeout_s=float(s["image_timeout_s"]) * 3), run_label=f"pf{job.id}")

@@ -910,7 +910,9 @@ def test_O41_backup_file_is_private_to_its_owner(client, cfg, tmp_path):
     with tarfile.open(p) as t:
         assert "config/config.toml" in t.getnames()
     from hub.api import all_routes
-    assert not [x for x in all_routes() if "backup" in getattr(x, "path", "")]   # no web download of backups
+    served = [x for x in all_routes() if "backup" in getattr(x, "path", "")
+              and not getattr(x, "path", "").endswith("/backup-passphrase")]  # that one answers {set: bool} only
+    assert not served                                                         # no web download of backups
 
 
 def test_O41_backup_is_audited(client, cfg, tmp_path):
@@ -919,8 +921,6 @@ def test_O41_backup_is_audited(client, cfg, tmp_path):
     assert [r for r in db.all("SELECT action FROM audit") if r["action"].startswith(("ops.backup", "backup"))]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: no optional passphrase for backups (hub/ops.py:backup, "
-                                       "`chub backup --passphrase` is unknown)")
 def test_O41_backup_optional_passphrase(client, cfg, tmp_path):
     from hub import cli
     setup_teacher(client, cfg)
@@ -1026,3 +1026,55 @@ def test_S09_avatar_readable_without_sign_in_but_only_for_current_users(client, 
     url = s.post("/api/me/avatar", content=_png(), headers={"X-CHUB": "1"}).json()["avatar"]
     client.post(f"/api/users/{uid}/remove", json={"password": PW})            # removed user -> 404
     assert anon.get(url).status_code == 404
+
+
+# ------------------------------------------------------------------------- O-41 passphrase: restore and site setting
+def test_O41_encrypted_backup_restores_only_with_the_passphrase(client, cfg, tmp_path):
+    from hub import ops
+    setup_teacher(client, cfg)
+    out = ops.backup(cfg, tmp_path, tag="t", passphrase="correct horse 9")
+    assert out["encrypted"] and ops.verify_backup(out["path"])["ok"] is False                 # cannot check without it
+    assert ops.verify_backup(out["path"], "correct horse 9", tmp_path)["ok"] is True
+    assert ops.verify_backup(out["path"], "wrong horse 99", tmp_path).get("wrong_passphrase") is True
+    db.close_thread() if hasattr(db, "close_thread") else None
+    with pytest.raises(ops.OpsError, match="encrypted"):
+        ops.restore(cfg, out["path"])
+    with pytest.raises(ops.OpsError, match="Wrong passphrase"):
+        ops.restore(cfg, out["path"], passphrase="wrong horse 99")
+    assert not list(cfg.path("tmp").glob("restore-*"))                                      # no plain copy left behind
+
+
+def test_O41_site_setting_is_write_only_and_used_by_backups(client, cfg, tmp_path):
+    from hub import ops
+    setup_teacher(client, cfg)
+    assert client.get("/api/admin/backup-passphrase").json() == {"set": False}
+    r = client.put("/api/admin/backup-passphrase", json={"password": "wrong", "passphrase": "correct horse 9"})
+    assert r.status_code in (401, 403)
+    r = client.put("/api/admin/backup-passphrase", json={"password": "Correct-Horse-9", "passphrase": "short"})
+    assert r.status_code == 400 and r.json()["error"] == "backup_passphrase_invalid"
+    r = client.put("/api/admin/backup-passphrase", json={"password": "Correct-Horse-9", "passphrase": "correct horse 9"})
+    assert r.status_code == 200 and r.json() == {"set": True}
+    assert "correct horse 9" not in client.get("/api/admin/backup-passphrase").text
+    assert "correct horse 9" not in json.dumps([dict(x) for x in db.all("SELECT * FROM audit")])
+    assert oct(cfg.path("config.toml").stat().st_mode & 0o777) == "0o600"
+    from hub import config
+    c2 = config.load(cfg.data_dir)
+    assert c2.backup_passphrase == "correct horse 9"
+    import tarfile
+    out = ops.backup(c2, tmp_path, tag="nightly-like")                                       # no passphrase given → config's
+    assert out["encrypted"] and not tarfile.is_tarfile(out["path"])
+    r = client.put("/api/admin/backup-passphrase", json={"password": "Correct-Horse-9", "passphrase": ""})
+    assert r.json() == {"set": False} and config.load(cfg.data_dir).backup_passphrase == ""
+
+
+def test_O41_encrypted_backup_restores_with_the_right_passphrase(client, cfg, tmp_path):
+    from hub import ops
+    setup_teacher(client, cfg)
+    out = ops.backup(cfg, tmp_path, tag="t", passphrase="correct horse 9")
+    db.run("UPDATE users SET nickname='Changed' WHERE role='teacher'")        # a change made after the backup
+    r = ops.restore(cfg, out["path"], passphrase="correct horse 9")
+    assert r["restored_from"] == out["path"]
+    db.init(cfg.db_path)
+    assert db.scalar("SELECT nickname FROM users WHERE role='teacher'") == "MsLee"           # the backup's state is back
+    assert not list(cfg.path("tmp").glob("restore-*"))                                      # the plain copy is gone
+    assert not [p for p in cfg.data_dir.rglob("*.chubbak") if p.parent.name.startswith("restore-")]

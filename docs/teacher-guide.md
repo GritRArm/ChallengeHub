@@ -80,6 +80,10 @@ This is the day-to-day guide. Installing is in `docs/offline-install.md`. Changi
 
 ## Safety habits
 
-- **Backup:** Admin › Backup (it also runs every night to the second disk).
+- **Backup:** it runs every night by itself; a manual one is `chub backup` (see `docs/offline-install.md`).
+  The state of the last one is on **Admin › Health › Backups**.
+- **Backup passphrase (optional):** Admin › Health › Backups › Set passphrase. Then every backup is encrypted, so
+  a lost USB stick shows nothing (the backup holds the Gogs token and the hidden final labels). **Write the
+  passphrase on paper** and keep it with the stick: without it an encrypted backup can never be restored.
 - Keep Gogs at version **0.14.4 or newer** (`docs/it-request-gogs.md`).
 - Moving to another PC: Backup → install on the new PC → Restore → Calibrate.

@@ -150,6 +150,7 @@ def health(request: Request):
                "needs_calibration": bool(db.get_setting("needs_calibration", False)),
                "backup": db.get_setting("backup_status"),
                "disk": {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)},
+               "engine_disk": db.get_setting("engine_disk", None),                         # O-36
                "queue": queue, "audit_chain_ok": audit.verify_chain()[0]})
 
 
@@ -323,6 +324,9 @@ def home(request: Request):
         if du.free < 5e9:
             out["alerts"].append({"kind": "disk_low", "free_gb": round(du.free / 1e9, 1),
                                   "read_only": du.free < 1e9})                           # O-35
+        ed = db.get_setting("engine_disk", None) or {}
+        if ed.get("state") in ("low", "full"):                                           # O-36
+            out["alerts"].append({"kind": "engine_disk_low", "free_gb": ed.get("free_gb"), "paused": ed["state"] == "full"})
         ids_reset = db.get_setting("gogs.ids_reset")                                     # Gogs user ids changed (watch.py)
         if ids_reset:
             out["alerts"].append({"kind": "gogs_ids_reset", **ids_reset})
@@ -345,7 +349,31 @@ def gogs_relink_all(request: Request):
     return ok(commits.relink_all(request.state.user))
 
 
+@api(auth="teacher")
+def backup_passphrase(request: Request):
+    """O-41: GET → {set: bool}; PUT {password, passphrase} sets it ("" clears it). Stored in config.toml (0600) for
+    the nightly / manual / pre-upgrade backups; never returned, never logged."""
+    from .. import backup_crypt, config
+    cfg = request.app.state.cfg
+    if request.method == "GET":
+        return ok({"set": bool(cfg.backup_passphrase)})
+    data = fields(body(request), ("password", "passphrase"), ("password",))
+    require_password(request.state.user, data.get("password"))
+    value = str(data.get("passphrase") or "")                                  # "" or missing = remove it
+    if value:
+        try:
+            backup_crypt.check_passphrase(value)
+        except backup_crypt.BackupCryptError:
+            raise ApiError("backup_passphrase_invalid", 400)
+    config.set_value(cfg, "backup", "passphrase", value)
+    cfg.backup_passphrase = value
+    audit.log("ops.backup_passphrase_" + ("set" if value else "cleared"), actor=request.state.user,
+              object_kind="site", object_id="backup")
+    return ok({"set": bool(value)})
+
+
 routes = [
+    Route("/api/admin/backup-passphrase", backup_passphrase, methods=["GET", "PUT"]),
     Route("/api/admin/gogs/relink-all", gogs_relink_all, methods=["POST"]),
     Route("/api/home", home, methods=["GET"]),
     Route("/api/admin/calibrate", calibrate, methods=["POST"]),

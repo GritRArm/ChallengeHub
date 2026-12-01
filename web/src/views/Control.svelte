@@ -139,7 +139,23 @@
   const canConfirm = $derived(!!confirmAct && typed.trim() === slug && (!needReason || reason.trim().length > 2) && (!needEnd || !!endAt));
   const actions = $derived(ch ? ACTIONS[ch.state] ?? [] : []);
   const blockers = $derived(cs?.open_check?.problems ?? []);
-  const problemText = (c: string) => (hasText(`control.problem.${c}`) ? t(`control.problem.${c}`) : c.replace(/_/g, ' '));
+  /** One open-check item in plain words with its numbers ("12 of 24"); group items arrive as "code:Group name". */
+  const problemText = (raw: string) => {
+    const [c, name = ''] = raw.split(':');
+    const d = (cs?.open_check?.details?.[c] ?? {}) as Record<string, unknown>;
+    const p: Record<string, string | number> = { name, have: String(d.have ?? '?'), need: String(d.need ?? '?'), n: String(d.n ?? ''),
+      classes: Array.isArray(d.classes) ? (d.classes as string[]).join(', ') : '' };
+    return hasText(`control.problem.${c}`) ? t(`control.problem.${c}`, p) : c.replace(/_/g, ' ');
+  };
+  /** Where each item is fixed: a page of this challenge, or a section of this panel (#g-…). */
+  const FIX: Record<string, string> = {
+    live_below_n: 'data/pools', pool_small: 'data/pools', final_empty: 'data/pools', live_small: 'data/pools', final_small: 'data/pools',
+    sample_small: 'data/pools', cluster_split: 'data/pools', near_dup_live_final: 'data/pools', class_missing_live: 'data/pools',
+    class_missing_final: 'data/pools', class_missing_sample: 'data/pools', contributor_conflict: 'data/pools', pool_unusable: 'data',
+    no_baseline: 'admin/entrants', sandbox_not_ready: 'admin/health', needs_calibration: 'admin/health', pools_unavailable: 'admin/health',
+    no_groups: 'groups', group_size: 'groups', no_leader: 'groups', no_classes: '#g-about', no_repo_name: '#g-about', no_end_time: '#g-period',
+  };
+  const fixHref = (raw: string) => { const f = FIX[raw.split(':')[0]]; return f ? (f.startsWith('#') ? f : `/c/${slug}/${f}`) : ''; };
   const stateTone = (s: string) => (s === 'open' ? 'ok' : s === 'paused' || s === 'ending' ? 'wait' : s === 'draft' ? 'accent' : 'grey');
 </script>
 
@@ -162,8 +178,8 @@
     {#if ch.state === 'draft'}
       <section class="glass opener">
         <div class="grow"><h2>{t('control.open_title')}</h2>
-          {#if blockers.length}<ul class="probs">{#each blockers as p}<li><Icon name="circle-x" size={14} />{problemText(p)}</li>{/each}</ul>{:else}<p class="muted">{t('control.open_ready')}</p>{/if}
-          {#if cs.open_check?.warnings.length}<ul class="probs warn">{#each cs.open_check.warnings as p}<li><Icon name="triangle-exclamation-point" size={14} />{problemText(p)}</li>{/each}</ul>{/if}</div>
+          {#if blockers.length}<ul class="probs">{#each blockers as p}<li><Icon name="circle-x" size={14} /><span>{problemText(p)}</span>{#if fixHref(p)}<a class="fix" href={fixHref(p)} use:link>{t('control.fix')}</a>{/if}</li>{/each}</ul>{:else}<p class="muted">{t('control.open_ready')}</p>{/if}
+          {#if cs.open_check?.warnings.length}<p class="faint small advice">{t('control.advice')}</p><ul class="probs warn">{#each cs.open_check.warnings as p}<li><Icon name="triangle-exclamation-point" size={14} /><span>{problemText(p)}</span>{#if fixHref(p)}<a class="fix" href={fixHref(p)} use:link>{t('control.fix')}</a>{/if}</li>{/each}</ul>{/if}</div>
         <span data-tip={blockers.length ? t('control.why.blocked') : undefined}><button class="btn primary" disabled={blockers.length > 0} onclick={() => runAction({ id: 'open', icon: 'play' })}><Icon name="play" size={16} />{t('control.action.open')}</button></span>
       </section>
     {/if}
@@ -299,6 +315,9 @@
 {/if}
 
 <style>
+  .opener .probs li { align-items: flex-start; } .probs li span { flex: 1; min-width: 0; } .probs li :global(svg) { margin-top: 2px; }
+  .fix { flex: none; font-size: 0.82rem; font-weight: 600; color: var(--accent-3); text-decoration: none; margin-left: 8px; white-space: nowrap; }
+  .fix:hover { text-decoration: underline; } .advice { margin: 8px 0 2px; }
   .f.long { grid-template-columns: 1fr; align-items: start; } .f.long .ctl { width: 100%; align-items: flex-start; }
   .f.long .lockedv { white-space: pre-line; text-align: left; } .ctl input[type='text'] { text-align: left; }
   .f.long .ctl .input { text-align: left; }

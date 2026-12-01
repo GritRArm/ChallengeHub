@@ -104,7 +104,7 @@ def _audit_job(payload: dict, job: jobs.Job) -> dict:
     snap = cfg().path("snapshots", str(r["commit_id"]))
     ids = db.loads(ev["images"], [])
     imgs = [ImageIn(ref=str(i), data=blobs().read(db.scalar("SELECT sha FROM images WHERE id=?", (i,)))) for i in ids]
-    with runslots.allocator().take(s["cores"]) as cpuset:
+    with runslots.allocator().take(s["cores"], kind="audit") as cpuset:
         res = run_snapshot(engine(), snap, imgs, Limits(cpuset=cpuset, memory_mb=s["memory_mb"],
                                                        init_timeout_s=float(s["load_timeout_s"]),
                                                        image_timeout_s=float(s["image_timeout_s"]) * 3),
@@ -156,7 +156,7 @@ def _prelabel_job(payload: dict, job: jobs.Job) -> dict:
     classes = [c["key"] for c in db.loads(ch["classes"], [])]
     ids = [i for i in payload["image_ids"] if db.one("SELECT 1 FROM images WHERE id=?", (i,))]
     imgs = [ImageIn(ref=str(i), data=blobs().read(db.scalar("SELECT sha FROM images WHERE id=?", (i,)))) for i in ids]
-    with runslots.allocator().take(s["cores"]) as cpuset:
+    with runslots.allocator().take(s["cores"], kind="prelabel") as cpuset:
         r = run_snapshot(engine(), cfg().path("snapshots", str(base["id"])), imgs,
                          Limits(cpuset=cpuset, memory_mb=s["memory_mb"], init_timeout_s=float(s["load_timeout_s"]),
                                 image_timeout_s=float(s["image_timeout_s"]) * 3), run_label=f"prelabel{job.id}")

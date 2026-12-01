@@ -41,6 +41,9 @@ docker = "docker"         # docker CLI path
 host = ""                 # e.g. "unix:///run/chub-engine.sock"; empty = docker default
 sandbox_image = "chub-sandbox:1"
 eval_cores = []           # cores the sandbox may use, e.g. [2, 3, 4, 5]; empty = all but core 0
+
+[backup]
+passphrase = ""           # optional; set from Admin > Health. Encrypts every backup. Lose it = cannot restore!
 """
 
 
@@ -61,6 +64,7 @@ class Config:
     engine_host: str = ""
     sandbox_image: str = "chub-sandbox:1"
     eval_cores: list[int] = field(default_factory=list)
+    backup_passphrase: str = ""            # O-41: optional; encrypts backups (nightly, manual, pre-upgrade)
     demo: bool = False                     # set only by `python -m hub demo` (simulated sandbox + Gogs)
 
     def path(self, *parts: str) -> Path:
@@ -118,6 +122,7 @@ def load(data_dir: str | Path | None = None) -> Config:
         engine_host=_get(d, "engine", "host", str, ""),
         sandbox_image=_get(d, "engine", "sandbox_image", str, "chub-sandbox:1"),
         eval_cores=[int(c) for c in _get(d, "engine", "eval_cores", list, [])],
+        backup_passphrase=_get(d, "backup", "passphrase", str, ""),
     )
     if not 1 <= cfg.port <= 65535:
         raise ConfigError(f"[server] port must be 1..65535, not {cfg.port}")

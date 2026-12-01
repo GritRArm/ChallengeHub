@@ -58,6 +58,7 @@ class Engine:
         self.docker_host = docker_host
         self.image = image
         self.staging_root = Path(staging_root) if staging_root else None
+        self._data_root: str | None = None
 
     # ---- plumbing -----------------------------------------------------------------------------------------------
     def _env(self) -> dict:
@@ -118,6 +119,41 @@ class Engine:
         ids = self._ids(LABEL_KEY)
         if ids:
             self._docker("rm", "-f", *ids, timeout=120)
+        return len(ids)
+
+    # ---- engine disk (O-36) ---------------------------------------------------------------------------------------
+    def data_root(self) -> str | None:
+        """Folder where the engine keeps images and containers (chub-engine: <install>/engine). Asked once."""
+        if self._data_root is None:
+            try:
+                cp = self._docker("info", "--format", "{{.DockerRootDir}}", timeout=15)
+            except EngineError:
+                return None
+            self._data_root = cp.stdout.decode().strip() if cp.returncode == 0 else ""
+        return self._data_root or None
+
+    def data_root_free(self) -> int | None:
+        """Free bytes on the engine's disk, or None when the engine cannot say."""
+        root = self.data_root()
+        if not root:
+            return None
+        try:
+            return shutil.disk_usage(root).free
+        except OSError:
+            return None
+
+    def prune_space(self) -> int:
+        """Free engine disk without touching running work: finished sandbox containers (exited / created / dead) and
+        unused, untagged image layers. The tagged sandbox image and running containers are never removed.
+        Returns how many containers were removed."""
+        ids: list[str] = []
+        for status in ("exited", "created", "dead"):
+            cp = self._docker("ps", "-aq", "--filter", f"label={LABEL_KEY}", "--filter", f"status={status}", timeout=20)
+            if cp.returncode == 0:
+                ids += cp.stdout.decode().split()
+        if ids:
+            self._docker("rm", "-f", *ids, timeout=120)
+        self._docker("image", "prune", "-f", timeout=300)
         return len(ids)
 
     def kill(self, name: str) -> None:

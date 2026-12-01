@@ -278,7 +278,7 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
         for iid in image_ids:
             sha = db.scalar("SELECT sha FROM images WHERE id=?", (iid,))
             yield ImageIn(ref=str(iid), data=blobs.read(sha))
-    with runslots.allocator().take(s["cores"]) as cpuset:
+    with runslots.allocator().take(s["cores"], kind=ev["kind"]) as cpuset:
         result = run_snapshot(engine(), snap, images(), _limits(ch, cpuset), run_label=f"r{rid}",
                               n_keypoints=0)
     if result.outcome == "grey" and job.attempt < 2:
@@ -293,7 +293,7 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
     if lat_state == "borderline" and result.outcome == "ok":
         # T-05: re-time the same images in a second short run and keep the lower p95.
         if clock.ts() < clock.to_ts(ev["deadline_at"]) - 60:
-            with runslots.allocator().take(s["cores"]) as cpuset:
+            with runslots.allocator().take(s["cores"], kind=ev["kind"]) as cpuset:
                 again = run_snapshot(engine(), snap, (im for i, im in enumerate(images()) if i < 23),
                                      _limits(ch, cpuset), run_label=f"r{rid}t", n_keypoints=0)
             ms2 = [im.ms for im in again.images if im.ms is not None]

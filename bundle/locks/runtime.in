@@ -7,3 +7,4 @@ pillow-heif
 numpy
 scipy
 tzdata
+cryptography

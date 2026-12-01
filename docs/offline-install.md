@@ -178,8 +178,8 @@ On Linux type `sudo chub <command>`. (Inside WSL you are already the administrat
 | `chub start`, `chub stop`, `chub restart` | Start or stop the engine and the hub. |
 | `chub logs hub` / `chub logs engine` | Show the last 100 lines of a log. Add `-f` to follow it live. |
 | `chub selftest` | Test this computer: engine, sandbox limits, sample miner. Takes about 30 seconds. |
-| `chub backup [FOLDER]` | Save everything into one `.chubbak` file. Safe while the hub runs. |
-| `chub restore FILE` | Put a backup back. The hub stops for a moment. |
+| `chub backup [FOLDER]` | Save everything into one `.chubbak` file. Safe while the hub runs. Encrypted when a backup passphrase is set (Admin › Health); `--passphrase` asks for one just for this backup. |
+| `chub restore FILE` | Put a backup back. The hub stops for a moment. An encrypted backup asks for its passphrase. |
 | `chub upgrade FOLDER` | Install a newer version from a USB folder. |
 | `chub rollback` | Go back to the previous version. |
 | `chub reset-teacher NAME` | Show a temporary password for a teacher who forgot theirs. |

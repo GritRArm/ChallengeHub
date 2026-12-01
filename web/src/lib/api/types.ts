@@ -248,7 +248,8 @@ export interface DiffItem { key: string; before: unknown; after: unknown; audit_
 export interface ControlState {
   challenge: ChallengeFull;
   health: { sandbox_ok: boolean; engine_ok: boolean; gogs: { state: string }; disk: { free_gb: number; total_gb: number }; queue: Record<string, number> } | null;
-  open_check: { problems: string[]; warnings: string[] } | null;
+  /** L-01: problems block Open, warnings are advice; details = the numbers per pool item (have, need, classes, n). */
+  open_check: { problems: string[]; warnings: string[]; details?: Record<string, Record<string, unknown>> } | null;
 }
 
 export interface Channel {

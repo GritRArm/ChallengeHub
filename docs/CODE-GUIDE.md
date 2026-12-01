@@ -142,7 +142,8 @@ Tests are named after rules (`test_W03_…`), so you can run just one rule: `pyt
 | `integrity.py` | flags, mentor comments, audit re-run, baselines | `raise_flag()`, `audit_rerun()` |
 | `machine.py` | detects a move to another computer; engine ping; recalibration every 20 evals | `check_on_start()`, `check_engine()`, `recalibrate_if_due()` |
 | `disk.py` | free-space checks (uploads stop under 5 GB, read-only under 1 GB) | `free_bytes()`, `level()` |
-| `runslots.py` | gives each sandbox run its own CPU cores | `CoreAllocator.take()` |
+| `backup_crypt.py` | the optional backup passphrase: encrypt / decrypt a `.chubbak` (AES-256-GCM, scrypt) | `encrypt_file()`, `decrypt_file()` |
+| `runslots.py` | gives each sandbox run its own CPU cores; when busy, waiting runs go by rank (final first) | `CoreAllocator.take(kind=…)` |
 | `images.py` + `images_worker.py` | cleans uploaded photos (rotation, colour, size) safely | `normalize()` |
 | `gt/store.py` | images, label versions, pools, reveal rules | `save_labels()`, `assign_pool()` |
 | `gt/yolo_io.py` | YOLO zip import/export | `analyze()`, `commit()` |

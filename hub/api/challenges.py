@@ -120,9 +120,23 @@ def _action(fn_name: str):
 
 @api(auth="teacher")
 def open_check(request: Request):
+    """L-01: what blocks opening / what is advice, plus the numbers behind each pool item (have / need / classes),
+    so the control panel can say exactly what to add."""
     ch = load(request)
     blocks, warns = challenges.open_problems(ch)
-    return ok({"problems": blocks, "warnings": warns})
+    details: dict = {}
+    try:
+        from ..gt import store as gt_store
+        for w in gt_store.pool_warnings(ch["id"], challenges.settings_of(ch)["n_images"]):
+            d = {k: v for k, v in w.items() if k not in ("code", "severity")}
+            for k in ("classes", "clusters", "pairs", "images"):
+                if isinstance(d.get(k), list):
+                    d["n"] = len(d[k])
+                    d[k] = d[k][:8] if k == "classes" else None
+            details[w["code"]] = {k: v for k, v in d.items() if v is not None}
+    except (ImportError, AttributeError):
+        pass
+    return ok({"problems": blocks, "warnings": warns, "details": details})
 
 
 @api(auth="teacher")

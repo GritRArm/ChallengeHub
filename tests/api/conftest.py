@@ -29,6 +29,12 @@ class Client:
             h["X-CHUB"] = "1"
         return self.tc.patch(url, json=json, headers=h, **kw)
 
+    def put(self, url, json=None, csrf=True, **kw):
+        h = kw.pop("headers", {})
+        if csrf:
+            h["X-CHUB"] = "1"
+        return self.tc.put(url, json=json, headers=h, **kw)
+
     def delete(self, url, csrf=True, **kw):
         h = kw.pop("headers", {})
         if csrf:

@@ -228,7 +228,7 @@ UI Playwright.
 | L-28 | Server down across the end | On boot: ended at `end_time`, then the final runs. | restart |
 | L-29 | Restart mid-eval | Resume on the same images if before the deadline; otherwise GREY "server restart". | restart |
 | L-30 | Power loss | WAL survives. Orphan containers (label `chub.run`) killed. Leases expire. | kill -9 |
-| L-31 | Several challenges open | Shared slots, no shared cores. Priority: final > live > quick > preflight. | E |
+| L-31 | Several challenges open | Shared slots, no shared cores. When cores are busy, waiting runs get them strictly in order final > live > quick check > commit check > audit re-run / pre-label > repo check (a smaller lower-ranked run never jumps ahead); same rank first come, first served. | E |
 | L-32 | No active models at a slot | `skipped(no models)`, no usage counted. | U |
 | L-33 | Two teachers edit at once | Row version check; the second gets "changed, reload". | A |
 | L-34 | Back to draft | Only with zero commits. | A |
@@ -558,12 +558,12 @@ UI Playwright.
 | O-33 | Projector 1024×768, 150% zoom | No sideways scroll. | UI |
 | O-34 | Whole class behind one NAT | Per-account throttling. | A |
 | O-35 | Disk full | < 5 GB: uploads and evals stop. < 1 GB: read-only. SQLITE_FULL → 507. | F |
-| O-36 | Engine data-root full | Health check, prune, orphan cleanup. | F |
+| O-36 | Engine data-root full | Checked every 5 min (and shown on Health). Under 5 GB free: finished sandbox containers and unused image layers are removed (never a running container or the sandbox image), then a teacher alert. Still under 2 GB: live evals and Run-now pause (skip reason `engine_disk_low`, never zeros) until space is back. Leftover containers are removed at start. | F |
 | O-37 | SQLite locked | 30 s busy timeout. No write transaction spans a sandbox run. 503 with Retry-After. | F |
 | O-38 | SQLite corrupt | Won't start. Bad file moved aside. `chub restore --latest`. | F |
 | O-39 | Backup while running | Online backup, then referenced files and config, plus a manifest and integrity check. | F |
 | O-40 | Nightly backup target missing | Banner and retry. 7 daily + 4 weekly. Warning if on the same disk. | F |
-| O-41 | Backup holds the token and hidden GT | Teacher only, audited. Optional passphrase. | A |
+| O-41 | Backup holds the token and hidden GT | Teacher only (no web download), file 0600, audited. Optional passphrase (Admin › Health, or `--passphrase`): AES-256-GCM in 1 MB chunks, scrypt key, every chunk authenticated with its number and a last-chunk mark; checked by decrypting once before it is kept. Restore asks for it; a wrong passphrase, a changed byte or a cut-off file is refused and nothing changes; the decrypted copy is removed. | A |
 | O-42 | Restore on another machine | New machine_id → calibrate before evals. Sessions reset. | X |
 | O-43 | Backup from a newer version | Refused. Older versions are migrated. | A |
 | O-44 | Upgrade from USB | Not during an eval or the final. Backup first. Transactional migrations. Running challenges keep their sandbox image. `chub rollback`. | X |

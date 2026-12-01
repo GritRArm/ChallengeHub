@@ -23,6 +23,7 @@ from .schedule import anchor_for, in_hours, latest_due_slot, next_slot, tz
 log = logging.getLogger("chub.scheduler")
 TICK_S = 2.0
 ENGINE_PING_S = 30.0
+ENGINE_DISK_S = 300.0                    # O-36: engine data-root check (cheap; prunes only when low)
 COMMIT_GRACE_S = 120
 FINAL_RETRIES = 2
 
@@ -109,6 +110,8 @@ def run_now(actor: dict, ch: dict) -> dict:
         raise ApiError("sandbox_not_ready", 409)                     # O-18
     if disk.level() != "ok":
         raise ApiError("disk_low", 507)                              # O-35
+    if machine.engine_disk_state() == "full":
+        raise ApiError("engine_disk_low", 507)                       # O-36
     ev = evals.create_eval(ch, "live", slot_utc=None, created_by=f"teacher:{actor['id']}")
     if ev is None:
         raise ApiError("eval_skipped", 409)
@@ -180,6 +183,8 @@ def _maybe_live_eval(ch: dict, now: float) -> None:
         reason = "sandbox_down"                                      # O-18: engine down / selftest failed: skip, never zeros
     elif disk.level() != "ok":
         reason = "disk_low"                                          # O-35: < 5 GB free
+    elif machine.engine_disk_state() == "full":
+        reason = "engine_disk_low"                                   # O-36: engine data-root < 2 GB after clean-up
     elif not in_hours(slot, s["eval_hours"], site_zone()):
         reason = "outside_hours"
     elif db.get_setting(_skip_flag_key(ch["id"]), False):
@@ -298,12 +303,16 @@ class Scheduler:
     def _loop(self) -> None:
         last_wall, last_mono = clock.ts(), clock.monotonic()
         last_ping = last_mono
+        last_disk = last_mono - ENGINE_DISK_S + 20.0                 # first engine-disk check ~20 s after start
         while not self.stop.wait(TICK_S):
             try:
                 wall, mono = clock.ts(), clock.monotonic()
                 if mono - last_ping >= ENGINE_PING_S:                # O-18: notice the engine going down / coming back
                     last_ping = mono
                     machine.check_engine()
+                if mono - last_disk >= ENGINE_DISK_S:                # O-36: engine disk; frees space when low
+                    last_disk = mono
+                    machine.check_engine_disk()
                 check_clock_jump(last_wall, last_mono, wall, mono)
                 last_wall, last_mono = wall, mono
                 tick()

@@ -169,7 +169,7 @@ def _log_start(cfg: Config) -> None:
     from . import audit
     try:
         text = cfg.path("config.toml").read_text(encoding="utf-8-sig")
-        lines = [l for l in text.splitlines() if not l.strip().startswith("bot_token")]
+        lines = [l for l in text.splitlines() if not l.strip().startswith(("bot_token", "passphrase"))]   # set from the site
         h = hashlib.sha256("\n".join(lines).encode()).hexdigest()
         prev = db.one("SELECT value FROM meta WHERE key='config_hash'")
         view = None

@@ -315,7 +315,7 @@ export const client: Api = {
     const challenge = await challengeFull(slug, true);
     const [health, check] = await Promise.all([
       get<any>('/api/admin/health').catch(() => null), // eslint-disable-line @typescript-eslint/no-explicit-any
-      challenge.state === 'draft' ? get<{ problems: string[]; warnings: string[] }>(`/api/challenges/${slug}/open-check`).catch(() => null) : Promise.resolve(null),
+      challenge.state === 'draft' ? get<{ problems: string[]; warnings: string[]; details?: Record<string, Record<string, unknown>> }>(`/api/challenges/${slug}/open-check`).catch(() => null) : Promise.resolve(null),
     ]);
     return { challenge, health, open_check: check };
   },

@@ -336,7 +336,7 @@ def selftest(cfg: config.Config, *, reload_image: bool = True, calibrate: bool =
         per_run = max(1, min(int(db.get_setting("default_cores_per_run", 2)), len(runslots.allocator().cores)))
         tmp_root = Path(tempfile.mkdtemp(prefix="selftest-", dir=cfg.path("tmp")))
         try:
-            with runslots.allocator().take(per_run, timeout=60) as cpuset:
+            with runslots.allocator().take(per_run, timeout=60, kind="selftest") as cpuset:
                 mem_mb, pids = 256, 32
                 lim = dict(cpuset=cpuset, memory_mb=mem_mb, pids=pids, tmpfs_mb=16, init_timeout_s=40, image_timeout_s=15)
                 imgs, gts = make_selftest_images(8)
@@ -456,8 +456,12 @@ def _same_disk(a: Path, b: Path) -> bool:
     return False
 
 
-def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "manual", actor: dict | None = None) -> dict:
+def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "manual", actor: dict | None = None,
+           passphrase: str | None = None) -> dict:
     """Online backup into ONE file (.chubbak = tar): consistent DB copy, referenced blobs, config, hash manifest.
+
+    O-41: with a passphrase (given, or `[backup] passphrase` in config.toml) the finished file is encrypted
+    (hub/backup_crypt.py) and checked by decrypting it once before it gets its final name.
 
     `dest` is a folder (name is generated) or a file name. The file is written as .tmp, verified, then renamed,
     so a half backup never looks finished (O-39). Warns if the target is on the same disk as the data (O-40)."""
@@ -498,7 +502,9 @@ def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "ma
                 present[d] = p
         all_blobs = sum(1 for _ in blob_root.glob("??/*") if _.is_file())
         need = db_copy.stat().st_size + sum(p.stat().st_size for p in present.values())
-        if shutil.disk_usage(out_dir).free < need * 1.05 + (50 << 20):
+        if passphrase is None:
+            passphrase = cfg.backup_passphrase or None
+        if shutil.disk_usage(out_dir).free < need * (2.1 if passphrase else 1.05) + (50 << 20):
             raise OpsError(f"Not enough free space in {out_dir} for this backup (needs about {need >> 20} MB).")
         files: dict[str, dict] = {}
 
@@ -531,6 +537,17 @@ def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "ma
         v = verify_backup(tmp_out)
         if not v["ok"]:
             raise OpsError("The new backup failed its own check: " + "; ".join(v["problems"][:3]))
+        if passphrase:                                              # O-41: encrypt, then prove it decrypts
+            from . import backup_crypt
+            enc = out.with_name(out.name + ".enc.tmp")
+            try:
+                backup_crypt.encrypt_file(tmp_out, enc, passphrase)
+                backup_crypt.verify_passphrase_and_integrity(enc, passphrase)
+            except backup_crypt.BackupCryptError as e:
+                with contextlib.suppress(OSError):
+                    enc.unlink()
+                raise OpsError(str(e))
+            os.replace(enc, tmp_out)
         os.replace(tmp_out, out)
         os.chmod(out, 0o600)                                        # it holds the Gogs token and hidden labels (O-41)
     except BaseException:
@@ -542,13 +559,30 @@ def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "ma
     size = out.stat().st_size
     from . import audit                                             # O-41 / A-07: every backup is audited
     audit.log("ops.backup", actor=actor, object_kind="backup", object_id=out.name,
-              after={"path": str(out), "bytes": size, "tag": tag, "blobs": len(present)})
+              after={"path": str(out), "bytes": size, "tag": tag, "blobs": len(present), "encrypted": bool(passphrase)})
     return {"path": str(out), "bytes": size, "schema_version": schema, "blobs": len(present),
-            "warnings": warnings, "at": clock.iso()}
+            "warnings": warnings, "at": clock.iso(), "encrypted": bool(passphrase)}
 
 
-def verify_backup(path: str | Path) -> dict:
-    """Check every file against the manifest and run PRAGMA integrity_check on the contained database."""
+def verify_backup(path: str | Path, passphrase: str | None = None, tmp_dir: str | Path | None = None) -> dict:
+    """Check every file against the manifest and run PRAGMA integrity_check on the contained database.
+    An encrypted backup (O-41) is decrypted to a temporary file first; without the passphrase it cannot be checked."""
+    from . import backup_crypt
+    if backup_crypt.is_encrypted(path):
+        if not passphrase:
+            return {"ok": False, "encrypted": True, "manifest": {},
+                    "problems": ["this backup is encrypted: give its passphrase to check it"]}
+        td = Path(tempfile.mkdtemp(prefix="verify-", dir=str(tmp_dir) if tmp_dir else None))
+        try:
+            plain = td / "plain.chubbak"
+            try:
+                backup_crypt.decrypt_file(path, plain, passphrase)
+            except backup_crypt.BackupCryptError as e:
+                return {"ok": False, "encrypted": True, "manifest": {}, "problems": [str(e)],
+                        "wrong_passphrase": isinstance(e, backup_crypt.WrongPassphrase)}
+            return {**verify_backup(plain), "encrypted": True}
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
     problems: list[str] = []
     man: dict = {}
     try:
@@ -603,16 +637,40 @@ def _newest_schema() -> int:
     return m[-1][0] if m else 0
 
 
-def restore(cfg: config.Config, src: str | Path, *, keep_machine: bool = False, migrate: bool = True) -> dict:
-    """Put a backup back (hub must be stopped). Refuses a backup from a newer version (O-43), migrates an older one.
+def restore(cfg: config.Config, src: str | Path, *, keep_machine: bool = False, migrate: bool = True,
+            passphrase: str | None = None) -> dict:
+    """O-41: an encrypted backup is first decrypted into data/tmp (never moved aside by the restore, and removed
+    afterwards); the passphrase is the given one, else this machine's `[backup] passphrase`."""
+    from . import backup_crypt
+    src = Path(src)
+    if not src.is_file():
+        raise OpsError(f"Backup file not found: {src}")
+    if not backup_crypt.is_encrypted(src):
+        return _restore_plain(cfg, src, src, keep_machine=keep_machine, migrate=migrate)
+    pw = passphrase or cfg.backup_passphrase
+    if not pw:
+        raise OpsError("This backup is encrypted. Run:  chub restore FILE --passphrase   (it asks for the passphrase).")
+    td = Path(tempfile.mkdtemp(prefix="restore-", dir=str(cfg.path("tmp"))))
+    try:
+        plain = td / src.name
+        try:
+            backup_crypt.decrypt_file(src, plain, pw)
+        except backup_crypt.WrongPassphrase:
+            raise OpsError("Wrong passphrase for this backup. Nothing was changed.")
+        except backup_crypt.BackupCryptError as e:
+            raise OpsError(f"{e} Nothing was changed.")
+        return _restore_plain(cfg, plain, src, keep_machine=keep_machine, migrate=migrate)
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+
+
+def _restore_plain(cfg: config.Config, src: Path, shown: Path, *, keep_machine: bool, migrate: bool) -> dict:
+    """Put a (plain) backup back (hub must be stopped). Refuses a backup from a newer version (O-43), migrates an older one.
 
     The current data is moved to data/before-restore-<time>/, never deleted. A different machine means: sessions are
     reset and `needs_calibration` is set, so evals wait for the teacher's calibration (O-42).
     migrate=False (used by rollback) leaves the database at the backup's own version: the OLDER program that is
     being brought back must be able to open it, and this (newer) code would migrate it forward again."""
-    src = Path(src)
-    if not src.is_file():
-        raise OpsError(f"Backup file not found: {src}")
     lock = open(cfg.path("hub.lock"), "a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -696,10 +754,10 @@ def restore(cfg: config.Config, src: str | Path, *, keep_machine: bool = False, 
                     moved = True
                     db.set_setting("needs_calibration", True)
                     db.set_setting("sandbox_ok", False)
-                audit.log("ops.restore", object_kind="backup", object_id=src.name,
+                audit.log("ops.restore", object_kind="backup", object_id=shown.name,
                           after={"schema": man["schema_version"], "from_version": man["app_version"], "new_machine": moved})
         _chown_like(cfg.data_dir, cfg.data_dir)
-        return {"restored_from": str(src), "schema_version": man["schema_version"], "app_version": man["app_version"],
+        return {"restored_from": str(shown), "schema_version": man["schema_version"], "app_version": man["app_version"],
                 "new_machine": moved, "old_data_moved_to": str(old),
                 "next": "Start the hub, sign in as teacher and run Admin > Health > Calibrate before evaluations resume."
                 if moved else "Start the hub (chub start)."}
@@ -748,7 +806,7 @@ def nightly(cfg: config.Config) -> dict:
     """What the nightly timer runs: backup, prune, remember the outcome for the Admin banner (O-40)."""
     _open_db(cfg)
     try:
-        r = backup(cfg, tag="nightly")
+        r = backup(cfg, tag="nightly")                              # uses [backup] passphrase when set (O-41)
         gone = prune_backups(Path(r["path"]).parent)
         try:
             retention(cfg)                                           # O-47 runs with the nightly job
@@ -990,6 +1048,7 @@ def diagnostics(cfg: config.Config, dest: str | Path | None = None) -> dict:
     from . import audit
     cfg_text = scrub(cfg.path("config.toml").read_text(encoding="utf-8-sig")) if cfg.path("config.toml").exists() else ""
     cfg_text = re.sub(r'(?m)^(bot_token\s*=\s*).*$', r'\1"<hidden>"', cfg_text)
+    cfg_text = re.sub(r'(?m)^(passphrase\s*=\s*).*$', r'\1"<hidden>"', cfg_text)       # O-41
     parts = {
         "README.txt": "Challenge Hub diagnostics. No passwords, tokens, session data, hashes or student files are inside.\n",
         "status.json": json.dumps(status(cfg), indent=1, default=str),
@@ -1055,27 +1114,57 @@ def register(sub: argparse._SubParsersAction) -> None:
         (("--calibrate",), {"action": "store_true", "help": "also clear needs_calibration on success"}),
         help="check this machine: engine, sandbox limits, sample miner")
 
+    def _ask(prompt: str, twice: bool) -> str:
+        import getpass
+        p1 = getpass.getpass(prompt)
+        if twice and getpass.getpass("Again: ") != p1:
+            raise OpsError("The two passphrases differ. Nothing was written.")
+        return p1
+
+    def _passphrase(args, *, twice: bool) -> str | None:
+        """O-41: --passphrase VALUE, --passphrase (asks, no echo), or CHUB_BACKUP_PASSPHRASE; None = config default."""
+        v = getattr(args, "passphrase", None)
+        if v == "ASK":
+            v = _ask("Backup passphrase: ", twice)
+        v = v or os.environ.get("CHUB_BACKUP_PASSPHRASE") or None
+        if v:
+            from . import backup_crypt
+            try:
+                backup_crypt.check_passphrase(v)
+            except backup_crypt.BackupCryptError as e:
+                raise OpsError(str(e))
+        return v
+
     def c_backup(args):
         cfg = _cfg_db(args)
-        r = nightly(cfg) if args.nightly else backup(cfg, args.dest, tag=args.tag)
-        print(f"Backup written: {r['path']} ({r['bytes'] >> 20} MB, database version {r['schema_version']}, {r['blobs']} files)")
+        r = nightly(cfg) if args.nightly else backup(cfg, args.dest, tag=args.tag, passphrase=_passphrase(args, twice=True))
+        print(f"Backup written: {r['path']} ({r['bytes'] >> 20} MB, database version {r['schema_version']}, {r['blobs']} files"
+              f"{', encrypted' if r.get('encrypted') else ''})")
         for w in r["warnings"]:
             print("Warning:", w)
         return 0
 
     add("backup", c_backup, (("dest",), {"nargs": "?", "help": "folder or file.chubbak (default: backups folder)"}),
-        (("--tag",), {"default": "manual"}), (("--nightly",), {"action": "store_true"}), help="online backup, safe while running")
+        (("--tag",), {"default": "manual"}), (("--nightly",), {"action": "store_true"}),
+        (("--passphrase",), {"nargs": "?", "const": "ASK", "help": "encrypt with a passphrase (asks if no value; "
+                             "default: [backup] passphrase from config.toml)"}),
+        help="online backup, safe while running")
 
     def c_restore(args):
         cfg = _cfg_db(args)
         src = args.src or (str(latest_backup(cfg)) if args.latest else None)
         if not src or src == "None":
             raise OpsError("Say which backup: chub restore FILE.chubbak   or   chub restore --latest")
-        r = restore(cfg, src)
+        from . import backup_crypt
+        pw = _passphrase(args, twice=False)
+        if not pw and backup_crypt.is_encrypted(src) and not cfg.backup_passphrase and sys.stdin.isatty():
+            pw = _ask("This backup is encrypted. Passphrase: ", False)
+        r = restore(cfg, src, passphrase=pw)
         print(f"Restored {r['restored_from']}.\nThe old data was kept in {r['old_data_moved_to']}.\n{r['next']}")
         return 0
 
     add("restore", c_restore, (("src",), {"nargs": "?"}), (("--latest",), {"action": "store_true"}),
+        (("--passphrase",), {"nargs": "?", "const": "ASK", "help": "for an encrypted backup (asks if no value)"}),
         help="restore a backup (hub stopped)")
 
     def c_upgrade(args):
