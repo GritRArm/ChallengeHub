@@ -1,0 +1,10 @@
+[Unit]
+Description=Challenge Hub nightly backup
+After=challenge-hub.service
+
+[Service]
+Type=oneshot
+User=chub
+Group=chub
+ExecStart=/opt/challenge-hub/current/bin/chub-hub-run backup --nightly
+Nice=10

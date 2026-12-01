@@ -1,0 +1,9 @@
+# Same list as pyproject.toml [project].dependencies. Re-create the lock with bundle/locks/relock.sh
+starlette
+uvicorn
+dulwich
+pillow
+pillow-heif
+numpy
+scipy
+tzdata

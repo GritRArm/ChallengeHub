@@ -1,0 +1,31 @@
+#!/bin/bash
+# Starts the PRIVATE container engine (a static dockerd) for the sandbox. Used by chub-engine.service and by
+# `chub start` on machines without systemd. It never reads /etc/docker/daemon.json, never creates a bridge or
+# iptables rules, and uses its own socket, data folder and pid file, so an existing Docker is not disturbed (O-07).
+set -eu
+HOME_DIR="${CHUB_HOME:-/opt/challenge-hub}"
+CUR="$HOME_DIR/current"
+[ -f "$HOME_DIR/engine.env" ] && . "$HOME_DIR/engine.env"      # CHUB_RUNTIME=runc|crun, CHUB_CGROUP_DRIVER=auto|cgroupfs|systemd
+for v in $(env | sed -n 's/^\(DOCKER_[A-Z_]*\)=.*/\1/p'); do unset "$v"; done
+export PATH="$CUR/engine/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+mkdir -p "$HOME_DIR/engine" /run/chub-engine
+chmod 711 "$HOME_DIR/engine"
+
+args=(
+  --config-file "$CUR/engine/daemon.json"
+  --host unix:///run/chub-engine.sock
+  --group chub
+  --pidfile /run/chub-engine.pid
+  --data-root "$HOME_DIR/engine"
+  --exec-root /run/chub-engine
+  --bridge=none --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false
+  --userland-proxy=false --live-restore=false
+  --log-level warn
+)
+case "${CHUB_RUNTIME:-runc}" in
+  crun) args+=(--add-runtime "crun=$CUR/engine/bin/crun" --default-runtime crun) ;;
+esac
+case "${CHUB_CGROUP_DRIVER:-auto}" in
+  cgroupfs|systemd) args+=(--exec-opt "native.cgroupdriver=$CHUB_CGROUP_DRIVER") ;;
+esac
+exec "$CUR/engine/bin/dockerd" "${args[@]}"

@@ -1,0 +1,12 @@
+# A "fresh" Linux machine for the air-gap test: only what a minimal server install has (systemd, ip, ps, util-linux).
+# No Python, no Docker, no curl, no pip. Built ONCE with internet; the test machine itself never gets any network.
+ARG BASE=debian:bookworm-slim
+FROM ${BASE}
+ENV DEBIAN_FRONTEND=noninteractive container=docker
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv dbus iproute2 procps kmod ca-certificates \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ && systemctl mask getty.target console-getty.service systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer \
+ && (systemctl mask systemd-logind.service systemd-networkd.service systemd-resolved.service || true)
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

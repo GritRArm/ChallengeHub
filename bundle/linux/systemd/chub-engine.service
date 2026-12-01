@@ -1,0 +1,26 @@
+[Unit]
+Description=Challenge Hub sandbox engine (private container engine, own socket and data folder)
+Documentation=file:///opt/challenge-hub/current/app/docs/offline-install.md
+After=local-fs.target
+# Never touches an existing Docker: own socket /run/chub-engine.sock, own data-root /opt/challenge-hub/engine,
+# own pid file, no bridge, no iptables.
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/opt/challenge-hub/current/bin/chub-engine-run
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=180
+TimeoutStopSec=60
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+TasksMax=infinity
+OOMScoreAdjust=-500
+StandardOutput=append:/opt/challenge-hub/logs/engine.log
+StandardError=inherit
+# No PrivateTmp: the hub stages the miner files in /tmp and this engine must see the same /tmp.
+
+[Install]
+WantedBy=multi-user.target

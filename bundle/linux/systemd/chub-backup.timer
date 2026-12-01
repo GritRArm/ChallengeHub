@@ -1,0 +1,10 @@
+[Unit]
+Description=Challenge Hub nightly backup (7 daily + 4 weekly are kept)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

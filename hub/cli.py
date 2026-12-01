@@ -144,5 +144,7 @@ def main(argv=None) -> int:
     d.add_argument("--rebuild", action="store_true", help="delete the demo folder and build it again")
     d.add_argument("--port", type=int, default=0)
     d.set_defaults(fn=cmd_demo)
+    from . import ops
+    ops.register(sub)                     # selftest, backup, restore, upgrade, rollback, retention, diagnostics …
     args = p.parse_args(argv)
     return args.fn(args)

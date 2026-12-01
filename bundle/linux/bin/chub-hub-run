@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs the hub with the bundled Python. `chub-hub-run` = serve; `chub-hub-run backup --nightly` = any hub command.
+# CHUB_SUPERVISE=1 (used on machines without systemd) restarts the hub after a crash, but not after exit 3 or 4.
+set -u
+HOME_DIR="${CHUB_HOME:-/opt/challenge-hub}"
+CUR="$HOME_DIR/current"
+export HOME="$HOME_DIR/home" PATH="$CUR/engine/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export DOCKER_CONFIG="$HOME/.docker" PYTHONNOUSERSITE=1 CHUB_HOME="$HOME_DIR"
+unset PYTHONHOME PYTHONSTARTUP PYTHONINSPECT HTTP_PROXY HTTPS_PROXY http_proxy https_proxy
+export PYTHONPATH="$CUR/app"
+cd "$CUR/app" || exit 1
+[ $# -eq 0 ] && set -- serve
+case "$1" in serve|setup-code|reset-teacher|make-teacher|check-audit) MOD=hub ;; *) MOD=hub.ops ;; esac
+if [ "${CHUB_SUPERVISE:-0}" = 1 ] && [ "$1" = serve ]; then
+  while true; do
+    "$CUR/python/bin/python3" -m $MOD --data "$HOME_DIR/data" "$@"; rc=$?
+    case $rc in 0|3|4) exit $rc ;; esac
+    echo "$(date -u +%FT%TZ) hub exited with code $rc, restarting in 3 s" >&2
+    sleep 3
+  done
+fi
+exec "$CUR/python/bin/python3" -m $MOD --data "$HOME_DIR/data" "$@"

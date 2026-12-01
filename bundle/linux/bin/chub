@@ -1,0 +1,201 @@
+#!/bin/bash
+# chub - one command to look after Challenge Hub.   chub help
+# Works with systemd (normal Linux, WSL) and without it (containers, very small systems).
+set -u
+HOME_DIR="${CHUB_HOME:-/opt/challenge-hub}"
+CUR="$HOME_DIR/current"
+DATA="$HOME_DIR/data"
+PY="$CUR/python/bin/python3"
+SOCK=/run/chub-engine.sock
+export CHUB_HOME="$HOME_DIR"
+
+say()  { printf '%s\n' "$*"; }
+die()  { printf 'Problem: %s\n' "$*" >&2; exit 1; }
+
+# Everything here needs administrator rights (to manage services); re-run with sudo when needed.
+if [ "$(id -u)" != 0 ]; then
+  if command -v sudo >/dev/null 2>&1; then exec sudo -- "$(readlink -f "$0")" "$@"; fi
+  die "please run as administrator:  su -c 'chub $*'"
+fi
+[ -d "$CUR" ] || die "Challenge Hub is not installed here ($CUR not found). Run install.sh from the USB folder."
+
+use_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
+
+# run a command as the unprivileged hub user (data files must belong to it)
+as_chub() {
+  if command -v setpriv >/dev/null 2>&1; then
+    setpriv --reuid=chub --regid=chub --init-groups env HOME="$HOME_DIR/home" "$@"
+  else
+    runuser -u chub -- env HOME="$HOME_DIR/home" "$@"
+  fi
+}
+hubpy() { as_chub env CHUB_HOME="$HOME_DIR" PYTHONNOUSERSITE=1 PYTHONPATH="$CUR/app" "$PY" -m hub --data "$DATA" "$@"; }
+# operations commands live in hub.ops (works even if hub/cli.py does not register them)
+opspy() { as_chub env CHUB_HOME="$HOME_DIR" PYTHONNOUSERSITE=1 PYTHONPATH="$CUR/app" "$PY" -m hub.ops --data "$DATA" "$@"; }
+opspy_root() { env CHUB_HOME="$HOME_DIR" PYTHONNOUSERSITE=1 PYTHONPATH="$CUR/app" "$PY" -m hub.ops --data "$DATA" "$@"; }
+fix_owner() { chown -R chub:chub "$DATA" 2>/dev/null || true; }
+docker_cli() { DOCKER_HOST="unix://$SOCK" "$CUR/engine/bin/docker" "$@"; }
+
+port() { PYTHONPATH="$CUR/app" "$PY" -c "import sys; sys.path.insert(0,'$CUR/app'); from hub import config; print(config.load('$DATA').port)" 2>/dev/null || echo 8090; }
+
+pidfile_alive() { [ -f "$1" ] && kill -0 "$(cat "$1" 2>/dev/null)" 2>/dev/null; }
+engine_up()  { [ -S "$SOCK" ] && docker_cli version >/dev/null 2>&1; }
+hub_up()     { "$PY" - "$(port)" <<'PYEOF' 2>/dev/null
+import sys, urllib.request
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/api/health", timeout=3).read()
+except Exception:
+    sys.exit(1)
+PYEOF
+}
+
+wait_for() { # wait_for SECONDS description command...
+  local n=$1; shift 2
+  for ((i = 0; i < n; i++)); do "$@" && return 0; sleep 1; done
+  return 1
+}
+
+start_engine() {
+  engine_up && return 0
+  if use_systemd; then systemctl start chub-engine
+  else
+    mkdir -p "$HOME_DIR/logs" /run/chub
+    pidfile_alive /run/chub/engine.pid || {
+      setsid nohup "$CUR/bin/chub-engine-run" >>"$HOME_DIR/logs/engine.log" 2>&1 < /dev/null &
+      echo $! > /run/chub/engine.pid; }
+  fi
+  wait_for 90 engine engine_up || die "the sandbox engine did not start. Look at: chub logs engine"
+}
+start_hub() {
+  hub_up && return 0
+  if use_systemd; then systemctl start challenge-hub
+  else
+    mkdir -p "$HOME_DIR/logs" /run/chub
+    pidfile_alive /run/chub/hub.pid || {
+      setsid nohup env CHUB_SUPERVISE=1 setpriv --reuid=chub --regid=chub --init-groups "$CUR/bin/chub-hub-run" \
+        >>"$HOME_DIR/logs/hub.log" 2>&1 < /dev/null &
+      echo $! > /run/chub/hub.pid; }
+  fi
+  wait_for 60 hub hub_up || die "the hub did not start. Look at: chub logs hub   (exit code 3 = a setting in config.toml is wrong)"
+}
+stop_hub() {
+  if use_systemd; then systemctl stop challenge-hub 2>/dev/null || true; fi
+  if pidfile_alive /run/chub/hub.pid; then
+    p=$(cat /run/chub/hub.pid); pkill -TERM -P "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null
+    wait_for 30 hub-stop bash -c "! kill -0 $p 2>/dev/null" || kill -KILL "$p" 2>/dev/null
+  fi
+  rm -f /run/chub/hub.pid
+}
+stop_engine() {
+  if use_systemd; then systemctl stop chub-engine 2>/dev/null || true; fi
+  if pidfile_alive /run/chub-engine.pid; then
+    kill -TERM "$(cat /run/chub-engine.pid)" 2>/dev/null; wait_for 40 engine-stop bash -c '! [ -S /run/chub-engine.sock ]' || true
+  fi
+  rm -f /run/chub/engine.pid
+}
+
+urls() { # all IPv4 addresses of this machine (the address students type)
+  "$PY" - "$(port)" <<'PYEOF'
+import re, subprocess, sys
+port = sys.argv[1]
+out = ""
+for cmd in (["hostname", "-I"], ["ip", "-4", "-o", "addr"]):
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout
+        if out.strip():
+            break
+    except OSError:
+        pass
+seen = []
+for ip in re.findall(r"\b(\d+\.\d+\.\d+\.\d+)\b", out):
+    if not ip.startswith(("127.", "169.254.")) and ip not in seen and not ip.endswith(".255"):
+        seen.append(ip)
+for ip in seen:
+    print(f"  http://{ip}:{port}/")
+if not seen:
+    print(f"  http://localhost:{port}/   (no network address found; plug in the network cable)")
+PYEOF
+}
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  status)
+    say "Challenge Hub $(cat "$CUR/VERSION" | sed -n 's/^VERSION=//p')   (installed in $CUR)"
+    if engine_up; then say "  Sandbox engine : running"; else say "  Sandbox engine : STOPPED   (chub start)"; fi
+    if hub_up; then say "  Web hub        : running"; else say "  Web hub        : STOPPED   (chub start)"; fi
+    say "  Students open  :"; urls
+    opspy status 2>/dev/null | sed 's/^/  /' || true ;;
+  start)   start_engine; start_hub; say "Challenge Hub is running. Students open:"; urls ;;
+  stop)    stop_hub; stop_engine; say "Challenge Hub stopped." ;;
+  restart) stop_hub; stop_engine; start_engine; start_hub; say "Restarted." ;;
+  logs)
+    which="${1:-hub}"; shift || true
+    f="$HOME_DIR/logs/$which.log"; [ -f "$f" ] || die "no log file $f (use: chub logs hub|engine [-f])"
+    if [ "${1:-}" = "-f" ]; then exec tail -n 50 -f "$f"; else tail -n 100 "$f"; fi ;;
+  selftest)
+    start_engine
+    opspy selftest "$@"; rc=$?
+    exit $rc ;;
+  backup)    opspy_root backup "$@"; rc=$?; fix_owner; exit $rc ;;       # root: the USB folder may not belong to the hub user
+  restore)
+    f="${1:-}"; [ -n "$f" ] || die "say which file: chub restore /media/usb/FILE.chubbak   (or: chub restore --latest)"
+    stop_hub
+    opspy_root restore "$@"; rc=$?
+    fix_owner
+    [ $rc -eq 0 ] && { say "Starting the hub again ..."; start_engine; start_hub; }
+    exit $rc ;;
+  rollback)
+    stop_hub
+    opspy_root rollback; rc=$?
+    fix_owner
+    if [ $rc -eq 0 ]; then
+      stop_engine; start_engine; start_hub; say "Rolled back and running."
+    else say "Rollback failed; the hub is stopped. Fix the problem above, or run: chub start"; fi
+    exit $rc ;;
+  upgrade)
+    b="${1:-}"; [ -f "$b/linux/install.sh" ] || die "say the USB folder: chub upgrade /media/usb/ChallengeHub-X.Y.Z"
+    exec bash "$b/linux/install.sh" --yes ;;
+  reset-teacher) [ $# -ge 1 ] || die "chub reset-teacher USERNAME"; hubpy reset-teacher "$@" ;;
+  setup-code)    hubpy setup-code ;;
+  make-teacher)  hubpy make-teacher ;;
+  diagnostics)   opspy_root diagnostics "$@"; fix_owner ;;
+  retention)     opspy retention ;;
+  set-setting)   opspy set-setting "$@" ;;
+  https)
+    [ "${1:-}" = off ] || die "use: chub https off      (to switch HTTPS on: copy cert.pem and key.pem into $DATA/certs/ and run chub restart)"
+    opspy https-off && { stop_hub; start_hub; } ;;
+  use-crun)
+    [ -f "$HOME_DIR/engine.env" ] && sed -i '/^CHUB_RUNTIME=/d' "$HOME_DIR/engine.env"
+    echo "CHUB_RUNTIME=crun" >> "$HOME_DIR/engine.env"
+    stop_hub; stop_engine; start_engine; start_hub; say "The engine now uses crun. Run: chub selftest" ;;
+  engine-set)
+    k="${1:-}"; v="${2:-}"; case "$k" in CHUB_RUNTIME|CHUB_CGROUP_DRIVER) ;; *) die "chub engine-set CHUB_RUNTIME|CHUB_CGROUP_DRIVER VALUE";; esac
+    [ -f "$HOME_DIR/engine.env" ] && sed -i "/^$k=/d" "$HOME_DIR/engine.env"
+    echo "$k=$v" >> "$HOME_DIR/engine.env"
+    stop_hub; stop_engine; start_engine; start_hub ;;
+  set-port)
+    [ "${1:-}" -ge 1 ] 2>/dev/null && [ "$1" -le 65535 ] || die "chub set-port NUMBER"
+    opspy config-set --json server port "$1" && { stop_hub; start_hub; say "The hub now uses port $1."; } ;;
+  version) sed -n 's/^VERSION=//p' "$CUR/VERSION" ;;
+  help|-h|--help|*)
+    cat <<'TXT'
+chub - look after Challenge Hub
+
+  chub status            is it running? which web address do students use?
+  chub start | stop | restart
+  chub logs [hub|engine] [-f]
+  chub selftest          check this computer (engine, sandbox limits, a sample miner)
+  chub backup [FOLDER]   save everything into one .chubbak file (safe while running)
+  chub restore FILE      put a backup back (stops the hub for a moment); --latest = newest backup
+  chub upgrade USBFOLDER install a newer version from a USB folder (backup is made first)
+  chub rollback          go back to the previous version
+  chub reset-teacher NAME   print a temporary password for a teacher
+  chub setup-code        show the first-teacher setup code
+  chub https off         switch HTTPS off (if the certificate is bad)
+  chub diagnostics       make a zip for getting help (no passwords inside)
+  chub use-crun          use the fallback sandbox runtime (when selftest says the limits fail)
+  chub set-port N        change the web port (default 8090)
+  chub version
+TXT
+    ;;
+esac

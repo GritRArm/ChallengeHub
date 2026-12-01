@@ -1,0 +1,10 @@
+# Dev kit wheels (the teacher's offline test/dev tools). Same as pyproject [dev] but WITHOUT playwright:
+# its browsers are ~600 MB, so UI tests (tests/ui) are not part of the offline dev kit.
+-r runtime.in
+pytest
+pytest-timeout
+httpx
+pycocotools
+onnxruntime
+opencv-python-headless
+onnx

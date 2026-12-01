@@ -1,0 +1,3 @@
+# The student kit = the sandbox packages (sandbox_image/requirements.lock) + what local_check.py's scoring code needs
+# on top of them: scipy (hub/scoring/sn44.py uses scipy.optimize.linear_sum_assignment; the sandbox itself does not).
+scipy

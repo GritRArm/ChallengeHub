@@ -21,3 +21,6 @@ tests/**/_tmp*/
 # sandbox test fixtures that are rebuilt by tests/fixtures/make_good_miner.sh
 tests/fixtures/miners/good_e2e/*.onnx
 static/index.html
+
+# agent worktrees
+.claude/

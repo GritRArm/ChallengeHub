@@ -1,0 +1,20 @@
+CHALLENGE HUB @VERSION@ - offline USB folder
+=============================================
+
+Copy this whole folder to the computer first (do not run it from the USB stick).
+Everything works WITHOUT internet.
+
+LINUX (Ubuntu, Debian and similar, 64-bit Intel/AMD):
+    cd ChallengeHub-@VERSION@/linux
+    sudo ./install.sh
+
+WINDOWS 10/11 (needs virtualization in the BIOS; uses WSL2):
+    open the folder  windows  and double-click  install.bat   (say Yes to the administrator question)
+    to test a PC first: double-click  selftest.bat
+
+OTHER FOLDERS
+    devkit\        tools to change the program with no internet (see devkit/README.md)
+    student-kit\   what students need to test their model on their own PC
+    README-offline-install.md   the full guide with every step
+
+If something is damaged the installer says which file; copy the folder again.
