@@ -144,6 +144,7 @@ def health(request: Request):
                "gogs": db.get_setting("gogs.health", {"state": "unknown"}),
                "clock_jump": db.get_setting("clock_jump"),
                "needs_calibration": bool(db.get_setting("needs_calibration", False)),
+               "backup": db.get_setting("backup_status"),
                "disk": {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)},
                "queue": queue, "audit_chain_ok": audit.verify_chain()[0]})
 
@@ -274,6 +275,13 @@ def home(request: Request):
             if db.get_setting("gogs.health", {}).get("state") not in (None, "ok", "unknown") else None,
             {"kind": "clock_jump", **db.get_setting("clock_jump", {})} if db.get_setting("clock_jump") else None,
         ) if a]
+        bs = db.get_setting("backup_status")                                          # O-40
+        if bs and not bs.get("ok"):
+            out["alerts"].append({"kind": "backup_failed", "at": bs.get("at"), "error": bs.get("error", "")})
+        elif bs and bs.get("warnings"):
+            out["alerts"].append({"kind": "backup_warning", "at": bs.get("at"), "warnings": bs.get("warnings")})
+        elif bs is None and db.scalar("SELECT count(*) FROM challenges WHERE state IN ('open','paused')", (), 0):
+            out["alerts"].append({"kind": "no_backup_yet"})
         du = shutil.disk_usage(request.app.state.cfg.data_dir)
         if du.free < 5e9:
             out["alerts"].append({"kind": "disk_low", "free_gb": round(du.free / 1e9, 1)})
