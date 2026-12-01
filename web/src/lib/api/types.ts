@@ -126,12 +126,30 @@ export interface BoardRow {
   mine?: boolean;
   can_open?: boolean;
 }
+export interface FinalRow {
+  entrant_id: number;
+  final: number | null;      // the final eval's score (own fault = 0; null = no model / not counted)
+  score: number | null;      // what ranks: final, or the blend α·window + (1−α)·final
+  state: string;             // ok | own_fail | grey | no_model | queued | running
+  category: string | null;
+  rank: number | null;
+}
+
+export interface BoardFinal {
+  hidden?: boolean;          // true for students until the teacher finalizes (F-07)
+  eval_number?: number;
+  state?: string;
+  formula?: 'final' | 'blend';
+  rows?: FinalRow[];
+}
+
 export interface Board {
   challenge: BoardChallenge;
   columns: BoardColumn[];
   rows: BoardRow[];
   unranked_from: number | null;
   me?: number;
+  final?: BoardFinal | null;
 }
 
 export interface MyEvalRow {

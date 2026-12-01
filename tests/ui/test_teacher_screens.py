@@ -157,12 +157,11 @@ def _shim(route):
 
 class Session:
     def __init__(self, browser, hub: Hub, width=1280, theme="midnight", user="teacher1"):
-        self.ctx = browser.new_context(viewport={"width": width, "height": VIEWPORTS[width]}, accept_downloads=True, bypass_csp=True)  # bypass: web/index.html boots with an inline script that the hub CSP (script-src self) blocks, see report
+        self.ctx = browser.new_context(viewport={"width": width, "height": VIEWPORTS[width]}, accept_downloads=True)
         self.page = self.ctx.new_page()
         self.errors: list[str] = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" and "favicon" not in m.text and "Failed to load resource" not in m.text else None)
-        self.page.route("**/api/**", _shim)
         r = self.ctx.request.post(hub.base + "/api/login", data={"username": user, "password": PW}, headers={"X-CHUB": "1"})
         assert r.ok, r.text()
         self.hub, self.theme = hub, theme
@@ -521,6 +520,7 @@ def test_audit_revert_a_settings_batch(teacher, hub):
     teacher.shot("audit")
     row = p.locator("tr", has_text="site.setting").first
     row.get_by_role("button", name="Undo").click()
+    p.get_by_role("dialog").locator("input[type=password]").fill(PW)           # S-13: revert asks for the password
     p.get_by_role("dialog").get_by_role("button", name="Undo").click()
     expect(p.locator(".toast", has_text="undone").first).to_be_visible()
     assert hub.api("GET", "/api/admin/settings")["site_name"] == "Challenge Hub"

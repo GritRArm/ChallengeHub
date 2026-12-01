@@ -113,7 +113,7 @@
           <section class="t-card glass">
             <header>
               <h2>{g.name}</h2><span class="chip {tone(g.status)}">{tt(`groups.s.${g.status}`)}</span>
-              <span class="faint num">{tt('groups.members_n', { n: ms.length })}</span><span class="spacer"></span>
+              <span class="faint num">{tt(ms.length === 1 ? 'groups.member_1' : 'groups.members_n', { n: ms.length })}</span><span class="spacer"></span>
               {#if g.status === 'pending'}
                 <button class="btn sm primary" onclick={() => approve(g)}><Icon name="check" size={14} />{tt('groups.approve')}</button>
                 <button class="btn sm" onclick={() => (ask = { kind: 'reject', g })}>{tt('groups.reject')}</button>

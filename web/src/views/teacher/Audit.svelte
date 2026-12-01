@@ -1,7 +1,7 @@
 <!--
   Audit.svelte
   Shows: The audit log: who did what and when, with filters, older pages, CSV export, the tamper-check result, and one-click revert of a settings batch (with the list of values that changed again since).
-  API data: GET /api/admin/audit?action=&actor=&challenge=&before=, GET /api/admin/audit.csv, POST /api/admin/audit/revert {batch_id}.
+  API data: GET /api/admin/audit?action=&actor=&challenge=&before=, GET /api/admin/audit.csv, POST /api/admin/audit/revert {batch_id, password}.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -44,9 +44,9 @@
 
   const short = (j: string | null) => { if (!j) return ''; try { const o = JSON.parse(j); const s = Object.entries(o).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', '); return s.length > 90 ? s.slice(0, 88) + '…' : s; } catch { return j.slice(0, 90); } };
   const batchSize = (b: string) => rows?.filter((r) => r.batch_id === b).length ?? 1;
-  async function revert(batch: string) {
+  async function revert(batch: string, password: string) {
     conflicts = [];
-    try { const r = await tapi.post('/api/admin/audit/revert', { batch_id: batch }); toast(tt('audit.reverted', { n: r.reverted })); await load(); }
+    try { const r = await tapi.post('/api/admin/audit/revert', { batch_id: batch, password }); toast(tt('audit.reverted', { n: r.reverted })); await load(); }
     catch (e) { if (e instanceof TErr && e.code === 'revert_conflict') conflicts = (e.params.conflicts as typeof conflicts) ?? []; throw e; }
   }
 </script>
@@ -90,7 +90,7 @@
 </div>
 
 {#if ask}
-  <Confirm title={tt('audit.revert')} text={tt('audit.revert_text', { n: batchSize(ask.batch_id) })} danger run={async () => { await revert(ask.batch_id); }} onclose={() => (ask = null)}>
+  <Confirm title={tt('audit.revert')} text={tt('audit.revert_text', { n: batchSize(ask.batch_id) })} danger password run={async (v) => { await revert(ask.batch_id, v.password); }} onclose={() => (ask = null)}>
     {#if conflicts.length}
       <div class="t-warn"><b>{tt('audit.conflicts')}</b>
         <ul class="w">{#each conflicts as c (c.key)}<li>{tt('audit.conflict', { key: c.key, id: c.changed_again_in })}</li>{/each}</ul></div>

@@ -7,7 +7,7 @@
   import { hue } from '../format';
   let { name, size = 32, src = null, ring = '' }: { name: string; size?: number; src?: string | null; ring?: string } = $props();
   const h = $derived(hue(name));
-  const initials = $derived(name.replace(/^Team\s+/, '').trim().slice(0, 2).toUpperCase());
+  const initials = $derived((name ?? '').replace(/^Team\s+/, '').trim().slice(0, 2).toUpperCase() || '?');
   let broken = $state(false);
 </script>
 

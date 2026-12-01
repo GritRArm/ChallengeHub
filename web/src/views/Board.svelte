@@ -21,6 +21,7 @@
   import type { BoardRow as Row } from '../lib/api/types';
   import { session, setSlug } from '../lib/session.svelte';
   import BoardLegend from './BoardLegend.svelte';
+  import BoardFinal from './BoardFinal.svelte';
 
   let { slug }: { slug: string } = $props();
   // svelte-ignore state_referenced_locally
@@ -30,7 +31,6 @@
   let spinning = $state(false);
   let legendOpen = $state(false);
 
-  const tab = $derived(router.route.query.get('view') === 'chart' ? 'chart' : 'board');
   $effect(() => { if (tab === 'chart' && !Chart) import('./BoardChart.svelte').then((m) => (Chart = m.default)); });
   $effect(() => { setSlug(slug); });
   onMount(() => { void store.start(); });
@@ -38,6 +38,14 @@
 
   const b = $derived(store.board);
   const ch = $derived(b?.challenge);
+  const finalShown = $derived(!!b?.final && !b.final.hidden && !!b.final.rows?.length);
+  const tab = $derived.by(() => {
+    const v = router.route.query.get('view');
+    if (v === 'chart') return 'chart';
+    if (v === 'final' && finalShown) return 'final';
+    if (v === 'board') return 'board';
+    return finalShown && (ch?.state === 'finalized' || ch?.state === 'archived') ? 'final' : 'board';
+  });
   const items = $derived.by(() => {
     if (!b) return [] as { k: string; row?: Row; tie?: boolean }[];
     const out: { k: string; row?: Row; tie?: boolean }[] = [];
@@ -65,7 +73,8 @@
     </div>
     <span class="spacer"></span>
     <div class="seg" role="tablist">
-      <button role="tab" aria-selected={tab === 'board'} onclick={() => setQuery('view', null)}><Icon name="trophy" size={15} />{t('board.tab.board')}</button>
+      {#if finalShown}<button role="tab" aria-selected={tab === 'final'} onclick={() => setQuery('view', 'final')}><Icon name="flag" size={15} />{t('board.tab.final')}</button>{/if}
+      <button role="tab" aria-selected={tab === 'board'} onclick={() => setQuery('view', 'board')}><Icon name="trophy" size={15} />{t('board.tab.board')}</button>
       <button role="tab" aria-selected={tab === 'chart'} onclick={() => setQuery('view', 'chart')}><Icon name="chart-line" size={15} />{t('board.tab.chart')}</button>
     </div>
   </div>
@@ -91,7 +100,10 @@
 
     <BoardLegend bind:open={legendOpen} />
 
-    {#if tab === 'board'}
+    {#if b?.final?.hidden}<div class="final-note"><Icon name="lock" size={14} />{t('board.final.hidden')}</div>{/if}
+    {#if tab === 'final' && b?.final}
+      <BoardFinal final={b.final} rows={b.rows} me={b.me} />
+    {:else if tab === 'board'}
       <div class="colhead">
         <span class="h-rank">#</span><span class="h-who">{t('board.entrant')}</span>
         <span class="h-score" data-tip={t('board.score_tip')}>{t('board.score')}</span>
@@ -129,6 +141,8 @@
 </div>
 
 <style>
+  .final-note { display: flex; align-items: center; gap: .5rem; margin: .25rem 1rem .75rem; padding: .55rem .8rem;
+    border: 1px dashed var(--border); border-radius: var(--r-s, 8px); color: var(--t2); font-size: .9em; }
   .board { gap: 14px; }
   .panel { overflow: clip; padding: 0; }
   .top { display: flex; align-items: center; gap: 14px; padding: 12px 16px; flex-wrap: wrap; }

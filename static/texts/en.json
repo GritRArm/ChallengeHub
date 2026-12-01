@@ -1064,5 +1064,18 @@
   "alert.disk_low": "Disk almost full: {free_gb} GB free.",
   "alert.backup_failed": "The nightly backup failed ({error}). Check the backup folder in Admin › Health.",
   "alert.backup_warning": "The last backup has a warning: {warnings}",
-  "alert.no_backup_yet": "No backup yet. Admin › Backup makes one now."
+  "alert.no_backup_yet": "No backup yet. Admin › Backup makes one now.",
+  "board.tab.final": "Final",
+  "board.final.title": "Final ranking · final eval #{n}",
+  "board.final.formula_final": "Ranked by the final eval on the hidden final images",
+  "board.final.formula_blend": "Ranked by a blend of the window score and the final eval",
+  "board.final.col_final": "Final eval",
+  "board.final.col_window": "Window",
+  "board.final.col_total": "Total",
+  "board.final.no_model": "No model at the end",
+  "board.final.not_counted": "Not counted (server problem)",
+  "board.final.running": "Final eval still running",
+  "board.final.hidden": "Final results appear here after the teacher finalizes.",
+  "board.final.foot_final": "Ties are broken by the window score.",
+  "board.final.foot_blend": "Total = blend of window and final. Without a window score there is no total."
 }

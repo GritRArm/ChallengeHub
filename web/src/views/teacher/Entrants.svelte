@@ -60,7 +60,7 @@
       {#each people as e (e.id)}
         <li>
           <Avatar name={e.name} src={e.avatar} size={32} />
-          <span class="grow"><b>{e.name}</b> {#if e.kind === 'group'}<span class="chip">{tt('entrants.group_n', { n: e.members?.length ?? 0 })}</span>{/if}
+          <span class="grow"><b>{e.name}</b> {#if e.kind === 'group'}<span class="chip">{tt((e.members?.length ?? 0) === 1 ? 'entrants.group_1' : 'entrants.group_n', { n: e.members?.length ?? 0 })}</span>{/if}
             <span class="faint t-mono">{e.repo ?? ''}</span>
             {#if e.status_reason}<span class="faint"> · “{e.status_reason}”</span>{/if}</span>
           <span class="chip {tone(e.status)}">{tt(`entrants.s.${e.status}`)}</span>

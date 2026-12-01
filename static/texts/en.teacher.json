@@ -21,11 +21,9 @@
   "validate.tab.notes": "Notes",
   "validate.tab.rerun": "Re-run",
   "validate.tab.ties": "Ties and code",
-
   "confirm.reason": "Reason (kept in the audit log)",
   "confirm.password": "Your password",
   "confirm.type": "Type {word} to confirm",
-
   "status.inbox": "Inbox",
   "status.labeling": "Labeling",
   "status.review": "To review",
@@ -47,7 +45,6 @@
   "warn.animated": "First frame only",
   "warn.alpha_flattened": "Transparency removed",
   "warn.cluster_split_ack": "Near-duplicates split on purpose",
-
   "images.search": "Search name or number",
   "images.status": "Status",
   "images.any_status": "Any status",
@@ -83,7 +80,6 @@
   "images.clear": "Clear",
   "images.done": "{n} image(s) updated",
   "images.deleted": "{n} image(s) deleted",
-
   "upload.tags": "Tags for this batch",
   "upload.tags_ph": "street, night",
   "upload.tags_hint": "Optional, comma separated.",
@@ -102,7 +98,6 @@
   "upload.dup": "Same as #{id}",
   "upload.open": "Open",
   "upload.empty_hint": "Each picture is checked for duplicates and near-duplicates as it arrives.",
-
   "import.s1": "Choose the zip",
   "import.s2": "Check the report and match classes",
   "import.s3": "Import",
@@ -155,7 +150,6 @@
   "import.orient": "Camera rotation {n}",
   "import.check": "Check",
   "import.open_review": "Review imported images",
-
   "label.back": "Images",
   "label.reviewed": "Reviewed",
   "label.unreviewed": "Not reviewed",
@@ -282,7 +276,6 @@
   "label.kk.nudge": "arrow keys",
   "label.kk.fit": "0",
   "label.kk.help": "?",
-
   "pools.picked": "{n} picked",
   "pools.to": "Pool",
   "pools.with_cluster": "With near-duplicates",
@@ -333,7 +326,6 @@
   "pools.add_hint": "Tick images, choose a pool, then Put in pool.",
   "pools.add_empty": "Every accepted image is already in a pool.",
   "pools.go_review": "Review images",
-
   "inbox.s.pending": "New",
   "inbox.s.accepted": "Accepted",
   "inbox.s.rejected": "Rejected",
@@ -365,7 +357,6 @@
   "inbox.new_image": "New picture",
   "inbox.existing": "Existing #{id}",
   "inbox.in_pools": "in a pool",
-
   "export.title": "Export a pool",
   "export.hint": "A zip in YOLO format: images, labels and a data file.",
   "export.pool": "Pool",
@@ -383,7 +374,6 @@
   "export.disk_free": "Disk free",
   "export.disk_used": "Disk used",
   "export.disk_warn": "Disk is getting full",
-
   "groups.title": "Groups",
   "groups.export": "Grades CSV",
   "groups.individual": "This challenge is individual",
@@ -451,7 +441,6 @@
   "groups.copy": "Copy approved groups",
   "groups.copy_none": "No other group challenge to copy from.",
   "groups.copied": "{n} groups copied",
-
   "users.f.pending": "Waiting",
   "users.f.active": "Active",
   "users.f.disabled": "Disabled",
@@ -507,7 +496,6 @@
   "users.remove": "Remove",
   "users.remove_text": "Remove {n} for good. Their name stays on old results as a removed user.",
   "users.removed": "Person removed",
-
   "entrants.s.active": "Active",
   "entrants.s.withdrawn": "Withdrawn",
   "entrants.s.banned": "Banned",
@@ -547,7 +535,6 @@
   "entrants.tv_revoke": "Revoke link",
   "entrants.tv_once": "Copy it now; it is not shown again.",
   "entrants.tv_revoked": "Link revoked",
-
   "classes.title": "School classes",
   "classes.hint": "Students pick their class when they sign up. Switch a class off when it is over.",
   "classes.year": "Year",
@@ -558,7 +545,6 @@
   "classes.on": "Open",
   "classes.off": "Closed",
   "classes.toggle": "Class {n} open for sign-up",
-
   "gogs.title": "Gogs connection",
   "gogs.state.ok": "Connected",
   "gogs.state.unknown": "Not checked",
@@ -579,7 +565,6 @@
   "gogs.confirm": "Changing the Gogs connection needs your password.",
   "gogs.test_ok": "Saved. The bot signed in as {who}.",
   "gogs.test_fail": "Saved, but the test failed ({e}). Check the address and token.",
-
   "site.title": "Site settings",
   "site.saved": "Settings saved",
   "site.save": "Save {n} changes",
@@ -596,7 +581,6 @@
   "site.allowed_hosts": "Allowed host names",
   "site.allowed_hosts_hint": "Besides IP addresses. Leave empty to use IP addresses only.",
   "site.verify_repo": "Default verify repository",
-
   "audit.chain_ok": "Log intact",
   "audit.chain_ok_hint": "The tamper check passed.",
   "audit.chain_bad": "Log broken",
@@ -619,7 +603,6 @@
   "audit.older": "Older entries",
   "audit.empty": "Nothing logged",
   "audit.empty_hint": "Every change by a teacher or the system is written here.",
-
   "health.ok": "OK",
   "health.down": "Down",
   "health.not_ready": "Not ready",
@@ -641,7 +624,6 @@
   "health.cal_hint": "Run it after moving the hub to another machine.",
   "health.cal_ok": "Calibration passed",
   "health.cal_fail": "Calibration failed",
-
   "code.entrants": "Entrants",
   "code.no_entrants": "Nobody has joined yet.",
   "code.pick": "Pick an entrant",
@@ -670,7 +652,6 @@
   "code.on_lines": "lines {l}",
   "code.odd_title": "Invisible character. It can hide what the code does.",
   "code.bidi_title": "Text-direction control. It can make code read differently than it runs.",
-
   "flags.raise": "Raise a flag",
   "flags.who": "Entrant",
   "flags.whole": "The whole challenge",
@@ -703,7 +684,6 @@
   "flags.dismiss": "Dismiss",
   "flags.dismiss_text": "Write why this is not a problem.",
   "flags.done": "Flag closed",
-
   "notes.who": "Entrant",
   "notes.pick": "Pick an entrant…",
   "notes.pick_title": "Pick an entrant",
@@ -715,7 +695,6 @@
   "notes.sent": "Note sent",
   "notes.none": "No notes yet.",
   "notes.eval": "eval {n}",
-
   "rerun.hint": "Run a stored result again on the same images. The score does not change; a mismatch raises a flag.",
   "rerun.empty": "No results yet",
   "rerun.empty_hint": "Results appear after the first eval.",
@@ -735,7 +714,6 @@
   "rerun.iou_hint": "How much the boxes overlap, from 0 to 1.",
   "rerun.failed": "Could not run",
   "rerun.queued_blind": "Started",
-
   "ties.title": "Same model or not?",
   "ties.hint": "When two entrants score almost the same, the board may call one a copy. You can decide for a pair.",
   "ties.waiting": "Waiting for your decision:",
@@ -757,7 +735,6 @@
   "ties.now_private": "Code is private again",
   "ties.is_public": "Public",
   "ties.is_private": "Private",
-
   "errors.zip_corrupt": "This zip is damaged or not a zip.",
   "errors.zip_too_many_entries": "The zip has too many files (limit {limit}).",
   "errors.zip_encrypted": "The zip is password protected. Remove the password and try again.",
@@ -766,5 +743,7 @@
   "errors.zip_crc": "A file in the zip is damaged: {name}.",
   "errors.image_timeout": "The picture took too long to read.",
   "errors.image_unsupported": "This picture format is not supported. Save it as JPEG or PNG.",
-  "errors.image_worker_failed": "The picture could not be read."
+  "errors.image_worker_failed": "The picture could not be read.",
+  "groups.member_1": "1 member",
+  "entrants.group_1": "1 member"
 }

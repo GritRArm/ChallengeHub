@@ -91,7 +91,7 @@ function adaptBoard(r: any): Board { // eslint-disable-line @typescript-eslint/n
   const ch = r.challenge;
   const rows: BoardRow[] = r.rows.map((x: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
     ...x,
-    entrant: { ...x.entrant, members: x.entrant.members ?? [] },
+    entrant: { ...x.entrant, members: (x.entrant.members ?? []).map((m: any) => ({ ...m, name: m.name ?? m.nickname ?? '' })) }, // eslint-disable-line @typescript-eslint/no-explicit-any
     commit: x.commit ?? null,
     commit_evals: x.commit_evals ?? [],
     chips: (x.chips ?? []).map((c: any) => ({ kind: c.kind, rank: c.rank })), // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -104,6 +104,7 @@ function adaptBoard(r: any): Board { // eslint-disable-line @typescript-eslint/n
   return {
     challenge: { ...ch, mode: ch.mode ?? 'individual', server_now: r.server_now, current_eval: ch.current_eval ?? null, pillar_labels: ch.pillar_labels ?? ['mAP', 'FP'] },
     columns: r.columns, rows, unranked_from: typeof idx === 'number' && idx < rows.length ? idx + 1 : null, me: mine?.entrant.id,
+    final: r.final ?? null,
   };
 }
 

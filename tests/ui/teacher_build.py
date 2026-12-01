@@ -51,7 +51,12 @@ def build(dest: Path) -> Path:
     r = subprocess.run([str(web / "node_modules/.bin/vite"), "build"], cwd=web, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     static = dest / "static"
-    for name in ("texts", "themes", "fonts"):
-        shutil.copytree(ROOT / "static" / name, static / name)
+    for item in (ROOT / "static").iterdir():                 # everything the page loads at runtime (boot.js too)
+        if item.name in ("app", "index.html") or (static / item.name).exists():
+            continue
+        if item.is_dir():
+            shutil.copytree(item, static / item.name)
+        else:
+            shutil.copy2(item, static / item.name)
     (dest / "build.log").write_text(r.stdout)
     return static
