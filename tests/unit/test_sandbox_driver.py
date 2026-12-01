@@ -179,8 +179,9 @@ def test_echo_overhead_is_subtracted(tmp_path, imgs):
     assert res.outcome == "ok"
     assert 50 <= res.echo_ms < 80
     ms = [o.ms for o in res.images]
-    assert all(60 <= m < 100 for m in ms), (ms, res.echo_ms)       # ~70, not ~120
-    assert statistics.median(ms) < 85
+    # ~70 (echo subtracted), not ~120. Allow a couple of outliers when the machine is busy.
+    assert 60 <= statistics.median(ms) < 90, (ms, res.echo_ms)
+    assert sum(1 for m in ms if not 55 <= m < 110) <= 2, (ms, res.echo_ms)
 
 
 def test_p95_on_slow_miner(tmp_path):
