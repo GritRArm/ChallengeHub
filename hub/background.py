@@ -18,11 +18,23 @@ log = logging.getLogger("chub.bg")
 
 
 def _housekeeping(app) -> None:
+    """Hourly cleanup: sessions, stale sign-ups (P-20), GT tmp files (D-31), quarantined/rejected uploads after
+    30 days (V-11), and resume of imports interrupted by a restart (D-30)."""
     stop = app.state.stop
-    while not stop.wait(3600):
+    first = True
+    while first or not stop.wait(3600):
+        first = False
         try:
             security.purge_expired()
             users.purge_stale()
+            from .gt import store as gt_store, yolo_io
+            gt_store.clean_tmp(app.state.cfg.path("tmp"))
+            gt_store.purge_expired(app.state.blobs)
+            for imp in yolo_io.stuck_imports():
+                try:
+                    yolo_io.commit(imp, None, cfg=app.state.cfg, blobs=app.state.blobs, actor=None)
+                except Exception:
+                    log.exception("resume import %s", imp)
         except Exception:
             log.exception("housekeeping")
         finally:

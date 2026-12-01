@@ -114,7 +114,7 @@ SETTINGS: dict[str, Spec] = {
     # scoring
     "preset": Spec("sn44", str, choices=("sn44", "coco")),
     "weights": Spec({"map50": 0.6, "fp": 0.4}, dict, check=_weights),
-    "theta": Spec(0.0, float, 0, 100),
+    "theta": Spec(40.0, float, 0, 100),          # default = empty-model raw for the default weights (M-06)
     "beta": Spec(1.0, float, 0, 100),
     "floor": Spec(0.0, float, 0, 100),
     "streak_len": Spec(3, int, 1, 3),
@@ -351,6 +351,13 @@ def _cross_checks(ch: dict, cols: dict, s: dict) -> None:
         raise ApiError("group_size_invalid")
     if s["preset"] == "coco" and set(s["weights"]) - {"map50_95", "map50", "precision", "recall", "f1", "fp"}:
         raise ApiError("setting_unknown_pillar")
+    if s["preset"] == "sn44" and "map50_95" in s["weights"]:
+        raise ApiError("setting_unknown_pillar")                                     # mAP50-95 needs the COCO preset
+    from .scoring import compose
+    try:
+        compose.check_theta(s["theta"], s["weights"])                                # M-06 / D18
+    except compose.ScoringConfigError:
+        raise ApiError("theta_below_empty_model", 400, minimum=round(compose.empty_model_raw(s["weights"]), 4))
 
 
 # ------------------------------------------------------------------------------------------- state machine
@@ -404,8 +411,8 @@ def open_problems(ch: dict) -> tuple[list[str], list[str]]:
     if ch["mode"] == "group":
         from . import groups
         blocks += groups.open_problems(ch, s)
-    if s["theta"] <= 0:
-        warns.append("no_calibration")
+    if not db.scalar("SELECT count(*) FROM entrants WHERE challenge_id=? AND kind='baseline'", (ch["id"],), 0):
+        warns.append("no_baseline")
     if not db.get_setting("sandbox_ok", False):
         blocks.append("sandbox_not_ready")
     return blocks, warns

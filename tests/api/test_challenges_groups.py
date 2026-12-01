@@ -66,6 +66,17 @@ def test_L33_row_version_conflict(client, cfg):
     assert r.status_code == 409 and r.json()["error"] == "changed_reload"
 
 
+def test_M06_theta_below_empty_model_blocked(client, cfg):
+    setup_teacher(client, cfg)
+    ch = new_challenge(client)
+    r = client.patch("/api/challenges/fruit-2026", json={"row_version": ch["row_version"], "settings": {"theta": 36.25}})
+    assert r.json()["error"] == "theta_below_empty_model" and r.json()["minimum"] == 40.0
+    rv = challenges.by_slug("fruit-2026")["row_version"]
+    r = client.patch("/api/challenges/fruit-2026", json={"row_version": rv, "settings": {
+        "weights": {"map50": 1.0}, "theta": 10.0}})
+    assert r.status_code == 200                                                   # no FP pillar → empty model raw 0
+
+
 def test_M09_weights_must_sum_to_one(client, cfg):
     setup_teacher(client, cfg)
     ch = new_challenge(client)
@@ -118,7 +129,7 @@ def test_L17_score_change_bumps_config_version_and_queues_rescore(client, cfg):
     new_challenge(client)
     force_state("fruit-2026", "open")
     ch = challenges.by_slug("fruit-2026")
-    r = client.patch("/api/challenges/fruit-2026", json={"row_version": ch["row_version"], "settings": {"theta": 36.25}})
+    r = client.patch("/api/challenges/fruit-2026", json={"row_version": ch["row_version"], "settings": {"theta": 45.0}})
     assert r.json()["challenge"]["score_config_version"] == ch["score_config_version"] + 1
     assert db.scalar("SELECT count(*) FROM jobs WHERE kind='rescore_challenge'") == 1
 

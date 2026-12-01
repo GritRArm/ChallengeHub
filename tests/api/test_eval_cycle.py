@@ -57,7 +57,7 @@ def world(client, cfg, new_client, monkeypatch, fake_clock):
     client.patch("/api/challenges/fruit", json={"row_version": ch["row_version"], "classes": CLASSES,
                                                 "end_at": "2026-12-01T12:00:00Z",
                                                 "settings": {"n_images": 6, "interval_min": 15, "min_evals": 2,
-                                                             "window_k": 3, "latency_ms": 100.0, "theta": 10.0}})
+                                                             "window_k": 3, "latency_ms": 100.0, "theta": 40.0}})
     cid = challenges.by_slug("fruit")["id"]
     # images + reviewed labels: 8 positives, 4 negatives in live; 5 in final
     for i in range(17):
@@ -150,12 +150,12 @@ def test_W01_W07_board_window_and_ranks(world, fake_clock):
     perfect = rows[e["perfect"]["eid"]]
     assert perfect["rank"] == 1 and perfect["official"] is not None
     assert perfect["evals_counted"] == 3
-    # perfect model: mAP 100, FP 100 → raw 100 → after 90 with θ=10
+    # perfect model: mAP 100, FP 100 → raw 100 → after 60 with θ=40 (the empty-model raw, M-06)
     card = next(iter(perfect["cards"].values()))
-    assert abs(card["raw"] - 100.0) < 1e-6 and abs(card["after"] - 90.0) < 1e-6 and card["top"] is True   # W-13
+    assert abs(card["raw"] - 100.0) < 1e-6 and abs(card["after"] - 60.0) < 1e-6 and card["top"] is True   # W-13
     empty = rows[e["empty"]["eid"]]
     ec = next(iter(empty["cards"].values()))
-    assert abs(ec["raw"] - 40.0) < 1e-6                                  # R-19 / M-06: empty model gets FP=100 × 0.4
+    assert abs(ec["raw"] - 40.0) < 1e-6 and abs(ec["after"]) < 1e-9       # R-19 / M-06: empty model raw 40 → 0
     slow = rows[e["slowpoke"]["eid"]]
     assert {"kind": "excluded_latency"} in slow["chips"] and slow["official"] is None   # T-13 after 3 fails
     dots = [c["latency"] for c in slow["cards"].values()]
