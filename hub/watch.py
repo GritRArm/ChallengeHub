@@ -463,3 +463,21 @@ class Watcher:
                 shutil.rmtree(p, ignore_errors=True)
                 n += 1
         return n
+
+
+def start(stop: threading.Event) -> list[threading.Thread]:
+    """Started by hub/background.py: one daemon thread polling every linked repo (when Gogs is configured)."""
+    from .app_state import cfg
+    c = cfg()
+    if not c.gogs_base_url or not c.gogs_bot_token:
+        return []
+    w = Watcher(G.GogsClient(c.gogs_base_url, c.gogs_bot_token), c.path("watch"))
+
+    def loop():
+        try:
+            w.run_forever(stop)
+        finally:
+            db.close_thread()
+    t = threading.Thread(target=loop, daemon=True, name="repo-watch")
+    t.start()
+    return [t]
