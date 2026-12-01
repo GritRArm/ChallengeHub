@@ -179,7 +179,26 @@ Run them before and after every change.
 
 ---
 
-## 9. Safety rules (do not break these)
+## 9. Operations, demo and the USB bundle
+
+| Command (on the server) | What it does |
+|---|---|
+| `chub status` | is everything running? (hub, engine, disk, last backup) |
+| `chub selftest` | checks the sandbox limits for real and runs a tiny model; sets "sandbox ready" |
+| `chub backup` / `chub restore --latest` | consistent backup while running / restore (hub stopped) |
+| `chub upgrade <USB folder>` / `chub rollback` | upgrade with an automatic backup first / go back |
+| `chub diagnostics` | a zip for help, without passwords or tokens |
+| `chub reset-teacher <name>` | temporary password for a teacher who forgot theirs |
+| `python -m hub demo` | the demo hub with a simulated class (no Gogs, no Docker needed) |
+
+`chub` calls `python -m hub …`; the code is `hub/ops.py` (operations) and `hub/demo/` (demo only — it is never
+active in a normal installation).
+
+The USB folder is made by `bundle/build.sh` (needs internet, on the dev machine). Without internet,
+`tools/repack.sh` makes a new USB folder from the old one plus your changed code. The dev kit
+(`devkit/` on the USB) lets you run tests and rebuild the UI offline: `tools/dev.sh test`, `tools/dev.sh build`.
+
+## 10. Safety rules (do not break these)
 
 1. Never `import`, `exec`, or open a student's `.onnx` with ONNX tools on the hub itself. Only the sandbox runs
    student files.
