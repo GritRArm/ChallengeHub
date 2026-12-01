@@ -33,7 +33,8 @@
     });
     import('../lib/components/LineChart.svelte').then((m) => (Chart = m.default));
   });
-  $effect(() => { if (!api.mock) real.comments(slug).then((r) => (notes = r.comments)).catch(() => {}); });
+  // mentor notes exist only for an entrant: no entry (staff, not joined) → no request
+  $effect(() => { if (!api.mock && data?.entrant.id) real.comments(slug).then((r) => (notes = r.comments)).catch(() => {}); });
   $effect(() => { if (data?.entrant.id) api.commits(slug).then((c) => (commits = c[data!.entrant.id] ?? [])).catch(() => {}); });
 
   const rows = $derived((data?.rows ?? []).filter((r) => {
