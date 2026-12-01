@@ -52,12 +52,11 @@ def start_link(subject_kind: str, subject: dict, url_text: str) -> dict:
         raise ApiError(f"gogs_url_{e.code}")
     cl = client()
     try:
-        is_org = cl.is_org(parsed.owner)
-        if subject_kind == "user" and is_org:
+        owner = cl.resolve_owner(parsed.owner)                                      # Owner(kind, id, name)
+        if subject_kind == "user" and owner.kind == "org":
             raise ApiError("gogs_is_org")                                           # G-04
-        if subject_kind == "group" and not is_org:
+        if subject_kind == "group" and owner.kind != "org":
             raise ApiError("gogs_is_user")                                          # GR-16
-        owner = cl.get_org(parsed.owner) if is_org else cl.get_user(parsed.owner)
     except gogs.NotFound:
         raise ApiError("gogs_user_not_found", 404, name=parsed.owner)               # G-03
     except gogs.GogsError as e:
@@ -78,15 +77,15 @@ def start_link(subject_kind: str, subject: dict, url_text: str) -> dict:
                (subject_kind, subject["id"]))
         db.insert("INSERT INTO verify_codes(subject_kind, subject_id, gogs_id, gogs_name, code, issued_at, expires_at,"
                   " state) VALUES(?,?,?,?,?,?,?,'active')",
-                  (subject_kind, subject["id"], owner.id, owner.username, code, clock.iso(now),
+                  (subject_kind, subject["id"], owner.id, owner.name, code, clock.iso(now),
                    clock.iso(now + VERIFY_DAYS * 86400)))
         if subject_kind == "user":
             db.run("UPDATE users SET gogs_state='code_issued', gogs_user=?, gogs_url_given=? WHERE id=? AND "
-                   "gogs_state<>'verified'", (owner.username, url_text[:300], subject["id"]))
+                   "gogs_state<>'verified'", (owner.name, url_text[:300], subject["id"]))
         else:
             db.run("UPDATE groups SET org_state='code_issued', org_name=? WHERE id=? AND org_state<>'verified'",
-                   (owner.username, subject["id"]))
-    return {"code": code, "owner": owner.username, "verify_repo": _verify_repo(subject_kind, subject),
+                   (owner.name, subject["id"]))
+    return {"code": code, "owner": owner.name, "verify_repo": _verify_repo(subject_kind, subject),
             "expires_at": clock.iso(now + VERIFY_DAYS * 86400)}
 
 
@@ -181,7 +180,7 @@ def repo_status(ch: dict, e: dict) -> dict:
         raise ApiError("repo_not_found", 404, repo=f"{owner}/{name}")              # G-10
     except gogs.GogsError as ex:
         raise ApiError("gogs_unreachable", 503, detail=type(ex).__name__)
-    if info.owner.id != e["repo_owner_id"]:
+    if info.owner_id != e["repo_owner_id"]:
         raise ApiError("repo_owner_changed", 409)                                  # G-14, G-15
     if info.mirror:
         raise ApiError("mirror_repo", 409)                                         # G-19

@@ -171,6 +171,8 @@ def create_eval(ch: dict, kind: str, *, slot_utc: str | None = None, created_by:
         versions = _label_versions(ch, images)
         from .gt import store as gt_store
         gt_store.freeze_versions(versions)                               # I-13: versions used by an eval are frozen
+        if kind == "live":
+            gt_store.mark_used(ch["id"], images)                         # I-07: never final after a live use
         now = clock.ts()
         deadline = now + (s["interval_min"] * 60 if kind == "live" else 3 * 3600)
         eid = c.execute(
@@ -295,12 +297,12 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
                 again = run_snapshot(engine(), snap, (im for i, im in enumerate(images()) if i < 23),
                                      _limits(ch, cpuset), run_label=f"r{rid}t", n_keypoints=0)
             ms2 = [im.ms for im in again.images if im.ms is not None]
-            p2 = latency.percentile(ms2, s["latency_q"], warmup=3) if again.outcome == "ok" else None
+            p2 = latency.percentile(ms2, s["latency_q"], warmup=warmup_for(len(ms2))) if again.outcome == "ok" else None
             p95 = min(p95, p2) if p2 is not None else p95
             lat_state = "retimed" if p95 <= s["latency_ms"] else "fail"
         else:
             lat_state = "not_measured"
-    common = dict(p50_ms=latency.percentile(ms, 0.5, warmup=3) if ms else None, p95_ms=p95,
+    common = dict(p50_ms=latency.percentile(ms, 0.5, warmup=warmup_for(len(ms))) if ms else None, p95_ms=p95,
                   max_ms=max(ms) if ms else None, init_ms=result.init_ms, echo_ms=result.echo_ms,
                   peak_mem_mb=result.peak_mem_mb, preds_blob=preds_blob, timings_blob=timings_blob,
                   log_blob=log_blob, failed_index=result.failed_index)
@@ -334,9 +336,15 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
     return {"outcome": result.outcome}
 
 
+def warmup_for(n: int) -> int:
+    """T-04: the first 3 images warm the model up and are not timed — fewer when an eval has very few images,
+    so latency is always measured (at least 3 timed images when possible)."""
+    return max(0, min(3, n - 3))
+
+
 def _latency(result, ms: list[float], s: dict) -> tuple[str, float | None]:
     """(pass | fail | borderline | not_measured, p95). p95 == limit passes (T-03)."""
-    p95 = latency.percentile(ms, s["latency_q"], warmup=3)
+    p95 = latency.percentile(ms, s["latency_q"], warmup=warmup_for(len(ms)))
     base = db.get_setting("echo_baseline_ms")
     if p95 is None or (base is not None and result.echo_ms is not None and result.echo_ms > base + 5):
         return "not_measured", p95                                               # R-31 host busy
@@ -434,10 +442,11 @@ def finish_if_complete(eval_id: int) -> bool:
             state = "partial"
         db.run("UPDATE evals SET state=?, reason=?, finished_at=? WHERE id=?", (state, reason, clock.iso(), eval_id))
         if state in ("done", "partial") and ev["kind"] == "live":
+            from .gt import store as gt_store
             ids = db.loads(ev["images"], [])
-            if ids:
-                db.run(f"UPDATE challenge_images SET uses=uses+1, ever_used=1 WHERE challenge_id=? AND image_id IN "
-                       f"({','.join('?' * len(ids))})", (ev["challenge_id"], *ids))               # I-16
+            gt_store.bump_uses(ev["challenge_id"], ids)                                         # I-16
+            if challenges.settings_of(challenges.get(ev["challenge_id"]))["reveal_live_images"]:
+                gt_store.reveal(ids)                                                            # §3 A3
     _after_eval(ev["challenge_id"], eval_id)
     return True
 

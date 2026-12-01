@@ -87,6 +87,11 @@ def _action(fn_name: str):
             if pending:
                 raise ApiError("final_pending", 409)                                  # F-14
             ch2 = challenges.transition(ch["id"], "finalized", actor=u, extra={"finalized_at": clock.iso()})
+            if challenges.settings_of(ch2)["reveal_final_after"]:                     # F-19
+                from ..gt import store as gt_store
+                ids = [i for r in db.all("SELECT images FROM evals WHERE challenge_id=? AND kind='final' AND "
+                                         "state<>'superseded'", (ch["id"],)) for i in db.loads(r["images"], [])]
+                gt_store.reveal(ids)
         elif fn_name == "archive":
             ch2 = challenges.transition(ch["id"], "archived", actor=u)
         else:

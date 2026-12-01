@@ -422,6 +422,8 @@ def open_now(actor: dict, cid: int) -> dict:
         raise ApiError("cannot_open", 409, problems=blocks)
     now = clock.ts()
     start = clock.to_ts(ch["start_at"]) if ch["start_at"] else now
+    from .gt import store as gt_store
+    gt_store.publish_sample(cid)                                                     # sample set becomes public
     if start > now:
         return transition(cid, "scheduled", actor=actor)
     return transition(cid, "open", actor=actor, extra={"start_at": clock.iso(now)})   # L-02

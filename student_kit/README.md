@@ -11,7 +11,10 @@ A Gogs repo with, in its root:
 | `miner.py` | your code; it must define `class Miner` (below) |
 | `*.onnx` | your model (the template picks the first `.onnx` file next to `miner.py`) |
 
-Keep the repo small (the teacher shows the size limit on the challenge page). Subfolders and extra `.py` files are fine.
+Keep the repo small (the teacher shows the size limit on the challenge page). **All your code must be in `miner.py`**
+(other `.py` files are refused). `.onnx` files may sit in subfolders. Allowed extra files: `README.md`, `*.json`,
+`*.yaml`, `*.txt`, `*.labels`, `*.csv`. Refused: `.pt`, `.pth`, `.bin`, `.safetensors`, other model formats,
+symlinks, submodules and Git LFS files. Export your weights *inside* one `.onnx` file (no `.onnx.data`).
 
 ## The contract (same as the public Bittensor SN44 / TurboVision miner)
 
@@ -25,7 +28,7 @@ class Miner:
 * `batch_images` holds **one** image per call: a NumPy `uint8` array of shape `(H, W, 3)` in **BGR** order (OpenCV style).
   Images can be any size up to 1920 px on the long side, so do not assume a fixed input size.
 * `offset` is always `0` here, and `n_keypoints` is `0`: ignore it.
-* Return a list with exactly one `TVFrameResult` whose `frame_id` equals `offset`.
+* Return a list with exactly one `TVFrameResult` whose `frame_id` is `0`.
   Boxes are `BoundingBox(x1, y1, x2, y2, cls_id, conf)`: pixel corners in the original image, class id from the
   challenge's class list, confidence 0..1. An empty list of boxes is allowed (but it scores badly on purpose).
 
@@ -57,5 +60,16 @@ the `.onnx` next to `miner.py`, commit, push.
 
 ## Checking locally
 
-`local_check.py` (shipped in this kit by the hub bundle) runs your repo in the same kind of container with the
-same limits and prints the same score the board would show for the sample images. Run it before every push.
+1. On the challenge page, download **Student kit → Sample set** (`<challenge>-sample.zip`).
+2. From your repo folder run (with the portable Python in this kit):
+
+   ```
+   python local_check.py --sample <challenge>-sample.zip
+   python local_check.py --sample <challenge>-sample.zip --show 3      # also print boxes of 3 images
+   ```
+
+It loads your `Miner` the same way the sandbox does, feeds each sample image (BGR, one at a time), checks your
+output format with the hub's rules, and scores it with **the hub's own scoring code** — so the number equals what
+the board shows for these images. It also warns about missing confidences, class ids that look shifted (wrong
+class order), and too many boxes. Latency on your PC is only a hint; the hub measures on its own cores.
+Use the site's **Check repo** button for the real sandbox run before you commit.

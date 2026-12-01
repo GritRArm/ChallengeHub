@@ -341,7 +341,7 @@ UI Playwright.
 | T-01 | What the streak belongs to | (entrant, content hash). New content starts at 0. Same content keeps it (no laundering). | U |
 | T-02 | A pass | Clears a building streak. A settled 3 stays until new content. | U |
 | T-03 | p95 = limit | Pass. | U |
-| T-04 | Percentile | `sorted[ceil(0.95n)−1]` after warm-up. n < 1: not measured. | U |
+| T-04 | Percentile | `sorted[ceil(0.95n)−1]` after the warm-up images: 3 normally, fewer for tiny evals (`max(0, min(3, n−3))`) so at least 3 images are timed. n < 1: not measured. | U |
 | T-05 | Borderline (≤ 1.1×) | Re-time and keep the lower value. No time left: not measured. | U |
 | T-06 | GREY or not measured | Neither counts nor resets. | U |
 | T-07 | RED crash or bad output | Resets a building streak. Hangs and too-slow count +1. | U |

@@ -32,7 +32,7 @@ def _housekeeping(app) -> None:
 def _register_handlers() -> None:
     """Importing a module registers its @jobs.handler functions."""
     import importlib
-    for name in ("evals", "commits", "gt.jobs", "watch"):
+    for name in ("evals", "commits", "integrity", "gt.jobs", "watch"):
         try:
             importlib.import_module(f"hub.{name}")
         except ModuleNotFoundError as e:

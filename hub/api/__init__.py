@@ -7,7 +7,7 @@ import logging
 
 log = logging.getLogger("chub.api")
 MODULES = ("auth", "users", "gogs_link", "challenges", "entrants", "groups", "commits", "evals", "board",
-           "gt", "channel", "notify", "admin", "tv", "validators")
+           "gt", "channel", "notify", "admin", "tv", "validators", "kit")
 
 
 def all_routes() -> list:
