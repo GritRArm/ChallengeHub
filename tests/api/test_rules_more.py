@@ -59,7 +59,9 @@ def test_C01_preconditions(fake_gogs, client):
 
 def test_C05_C41_same_active_sha_and_one_active(fake_gogs):
     s = st(fake_gogs, "perfect")
-    r = commit(s, sha("p"))                                           # the fixture's active commit is 'p'*40
+    db.run("UPDATE commits SET sha=? WHERE entrant_id=? AND state='active'",
+           (sha("a"), fake_gogs["ents"]["perfect"]["eid"]))
+    r = commit(s, sha("a"))
     assert r.json()["error"] == "already_active"
     r = commit(s, sha("1"))
     assert r.status_code == 202
