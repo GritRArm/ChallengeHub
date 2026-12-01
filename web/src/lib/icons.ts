@@ -1,4 +1,5 @@
 /** Lucide (ISC) icon nodes, imported one by one so unused icons never reach the bundle. One stroke width, monochrome. */
+import HandHeart from 'lucide/dist/esm/icons/hand-heart.mjs';
 import Bell from 'lucide/dist/esm/icons/bell.mjs';
 import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs';
 import House from 'lucide/dist/esm/icons/house.mjs';
@@ -101,6 +102,7 @@ import BadgeCheck from 'lucide/dist/esm/icons/badge-check.mjs';
 
 export type IconNode = [string, Record<string, string | number>][];
 export const icons: Record<string, IconNode> = {
+  'hand-heart': HandHeart as IconNode,
   'bell': Bell as IconNode,
   'message-square': MessageSquare as IconNode,
   'house': House as IconNode,

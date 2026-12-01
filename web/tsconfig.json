@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true,
     "verbatimModuleSyntax": true, "isolatedModules": true, "skipLibCheck": true, "noEmit": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["svelte"], "resolveJsonModule": true, "allowJs": false
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["svelte"], "resolveJsonModule": true, "paths": { "$lib/*": ["./src/lib/*"] }, "allowJs": false
   },
   "include": ["src/**/*.ts", "src/**/*.svelte"]
 }

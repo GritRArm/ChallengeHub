@@ -17,7 +17,7 @@ from .challenges import load
 SITE_SETTINGS = {
     "site_name": (str, "Challenge Hub"),
     "signup_open": (bool, True),
-    "default_theme": (str, "midnight-glass"),
+    "default_theme": (str, "midnight"),
     "hidden_themes": (list, []),
     "nickname_scripts": (list, ["LATIN"]),
     "allowed_hosts": (list, []),

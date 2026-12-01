@@ -9,43 +9,66 @@
   import Avatar from '../lib/components/Avatar.svelte';
   import { api } from '../lib/api';
   import type { Channel, Message } from '../lib/api/types';
-  import { t } from '../lib/i18n.svelte';
+  import { hasText, t } from '../lib/i18n.svelte';
   import { session, ui } from '../lib/session.svelte';
-  import { ago, clock } from '../lib/format';
+  import { clock } from '../lib/format';
+  import { toMessage } from '../lib/api/client';
+  import { pollBus, subscribe, pollNow, type PollData } from '../lib/poll.svelte';
 
   let { sheet = false, onclose }: { sheet?: boolean; onclose?: () => void } = $props();
-  const REACTIONS = ['thumbs-up', 'heart', 'flame', 'zap', 'rocket', 'eye', 'smile', 'check'] as const;
+  /** server reaction kinds -> line icons */
+  const REACTION_ICON: Record<string, string> = { thumbs_up: 'thumbs-up', heart: 'heart', laugh: 'smile', wow: 'zap', thanks: 'hand-heart', check: 'check', eyes: 'eye', fire: 'flame' };
+  const REACTIONS = Object.keys(REACTION_ICON);
 
   let channels = $state<Channel[]>([]);
-  let active = $state('general');
+  let active = $state('');
   let messages = $state<Message[]>([]);
   let loading = $state(true);
   let text = $state('');
   let replyTo = $state<Message | null>(null);
   let pickerFor = $state<number | null>(null);
+  let sendErr = $state('');
   let people = $state<{ id: number; name: string }[]>([]);
   let listEl: HTMLDivElement;
   let inputEl: HTMLTextAreaElement;
 
   const me = $derived(session.me?.nickname ?? '');
   const ch = $derived(channels.find((c) => c.id === active));
-  const readOnly = $derived(ch?.kind === 'announce' && session.me?.role !== 'teacher');
+  const readOnly = $derived(!!ch && !ch.can_post);
   const mentionQuery = $derived(/(?:^|\s)@(\w*)$/.exec(text)?.[1]);
   const suggestions = $derived(mentionQuery === undefined ? [] : [{ id: 0, name: 'everyone' }, ...people].filter((p) => p.name.toLowerCase().startsWith(mentionQuery.toLowerCase())).slice(0, 5));
 
   $effect(() => { untrack(() => { void load(); }); });
   $effect(() => { ui.chatUnread = channels.reduce((n, c) => n + c.unread, 0); });
+  // news from the shared poll: new messages for the open channel, fresh unread counts for the others
+  $effect(() => subscribe(onPoll));
+  function onPoll(d: PollData) {
+    if (!d.changed) return;
+    if (d.messages?.length) {
+      for (const m of d.messages) {
+        if (String(m.channel_id) !== active) continue;
+        const msg = toMessage(m, d.users ?? {}, active);
+        const i = messages.findIndex((x) => x.id === msg.id);
+        if (i >= 0) messages[i] = msg; else messages = [...messages, msg];
+      }
+      void tick().then(() => { if (listEl && listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 160) listEl.scrollTo({ top: listEl.scrollHeight, behavior: 'smooth' }); });
+    }
+    if (d.unread) channels = channels.map((c) => ({ ...c, unread: c.id === active ? 0 : d.unread![c.id] ?? 0, mentions: d.mentions?.[c.id] ?? 0 }));
+  }
 
   async function load() {
-    [channels, people] = await Promise.all([api.channels(), api.people()]);
-    await open(active);
+    channels = await api.channels();
+    const first = channels.find((c) => c.id === active) ?? channels.find((c) => c.kind === 'challenge') ?? channels.find((c) => c.kind === 'general') ?? channels[0];
+    if (first) await open(first.id);
+    else loading = false;
   }
   async function open(id: string) {
     active = id; loading = true; replyTo = null; pickerFor = null;
     messages = await api.messages(id);
     loading = false;
-    await api.markRead(id);
+    void api.markRead(id, messages.length ? messages[messages.length - 1].id : undefined).catch(() => {});
     channels = channels.map((c) => (c.id === id ? { ...c, unread: 0 } : c));
+    people = [...new Map(messages.map((m) => [m.author.id, { id: m.author.id, name: m.author.name }])).values()];
     await tick();
     listEl?.scrollTo({ top: listEl.scrollHeight });
   }
@@ -53,9 +76,12 @@
     const v = text.trim();
     if (!v || readOnly) return;
     text = '';
-    const m = await api.send(active, v, replyTo?.id);
+    let m: Message;
+    try { m = await api.send(active, v, replyTo?.id); } catch (e) { sendErr = (e as Error).message; text = v; return; }
+    sendErr = '';
     replyTo = null;
-    messages = [...messages, m];
+    if (!messages.some((x) => x.id === m.id)) messages = [...messages, m];
+    pollNow();
     await tick();
     listEl.scrollTo({ top: listEl.scrollHeight, behavior: 'smooth' });
   }
@@ -86,6 +112,13 @@
     if (last < s.length) out.push({ k: 't', v: s.slice(last) });
     return out;
   }
+  /** Automatic messages: texts chat.system.<key> with the server's params; "text" carries a plain announcement. */
+  function sysText(m: Message): string {
+    const sys = m.system!;
+    const p = Object.fromEntries(Object.entries(sys.params ?? {}).map(([k, v]) => [k, String(v ?? '')]));
+    if (sys.kind === 'text') return p.text ?? '';
+    return hasText(`chat.system.${sys.kind}`) ? t(`chat.system.${sys.kind}`, p) : t('chat.system.unknown', p);
+  }
   const grouped = (i: number) => i > 0 && messages[i - 1].author.id === messages[i].author.id && !messages[i].reply_to && new Date(messages[i].at).getTime() - new Date(messages[i - 1].at).getTime() < 5 * 60_000;
 </script>
 
@@ -94,7 +127,7 @@
     {#if sheet}<button class="icon-btn" onclick={onclose} aria-label={t('common.close')}><Icon name="chevron-left" /></button>{/if}
     <div class="col" style="gap:0;min-width:0">
       <h2><span class="hash">#</span>{ch?.name ?? '…'}</h2>
-      <span class="faint topic ellipsis">{ch?.topic ?? ''}</span>
+      <span class="faint topic ellipsis">{ch ? t(`chat.kind.${ch.kind}`) : ''}</span>
     </div>
     <span class="spacer"></span>
     {#if sheet}<button class="icon-btn" onclick={onclose} aria-label={t('common.close')}><Icon name="x" /></button>{/if}
@@ -103,9 +136,9 @@
   <div class="chans noscrollbar" role="tablist" aria-label={t('chat.channels')}>
     {#each channels as c (c.id)}
       <button role="tab" aria-selected={c.id === active} class:on={c.id === active} onclick={() => open(c.id)}>
-        <Icon name={c.kind === 'announce' ? 'sparkles' : c.kind === 'private' ? (c.id.startsWith('dm') ? 'user' : 'lock') : 'hash'} size={14} />
+        <Icon name={c.kind === 'announcements' ? 'sparkles' : c.kind === 'validators' ? 'lock' : c.kind === 'group' ? 'users' : c.kind === 'direct' ? 'user' : 'hash'} size={14} />
         <span>{c.name}</span>
-        {#if c.unread}<b class="un">{c.unread}</b>{/if}
+        {#if c.unread}<b class="un" class:me={c.mentions}>{c.unread}</b>{/if}
       </button>
     {/each}
   </div>
@@ -118,7 +151,12 @@
     {:else}
       <div class="day"><span>{t('common.today')}</span></div>
       {#each messages as m, i (m.id)}
-        <div class="msg" class:grp={grouped(i)} class:mine={m.author.name === me}>
+        {#if m.system}
+          <div class="sys"><Icon name="info" size={13} /><span>{sysText(m)}</span><span class="faint">{clock(m.at)}</span></div>
+        {:else if m.deleted}
+          <div class="sys faint">{t('chat.deleted')}</div>
+        {:else}
+        <div class="msg" class:grp={grouped(i)} class:mine={m.author.name === me} class:ment={m.mentions_me}>
           {#if !grouped(i)}
             <Avatar name={m.author.name} size={32} />
           {:else}<span class="gut"></span>{/if}
@@ -131,7 +169,7 @@
             {#if Object.keys(m.reactions).length}
               <div class="rx">
                 {#each Object.entries(m.reactions) as [r, v] (r)}
-                  <button class="rpill" class:me={v.me} onclick={() => react(m, r)} aria-pressed={v.me} aria-label="{t(`chat.reaction.${r}`)} {v.n}"><Icon name={r} size={13} /><span class="num">{v.n}</span></button>
+                  <button class="rpill" class:me={v.me} onclick={() => react(m, r)} aria-pressed={v.me} aria-label="{t(`chat.reaction.${r}`)} {v.n}"><Icon name={REACTION_ICON[r] ?? 'smile'} size={13} /><span class="num">{v.n}</span></button>
                 {/each}
               </div>
             {/if}
@@ -142,15 +180,17 @@
           </div>
           {#if pickerFor === m.id}
             <div class="picker glass glass-strong" role="menu">
-              {#each REACTIONS as r (r)}<button class="icon-btn sm" onclick={() => react(m, r)} aria-label={t(`chat.reaction.${r}`)}><Icon name={r} size={16} /></button>{/each}
+              {#each REACTIONS as r (r)}<button class="icon-btn sm" onclick={() => react(m, r)} aria-label={t(`chat.reaction.${r}`)}><Icon name={REACTION_ICON[r]} size={16} /></button>{/each}
             </div>
           {/if}
         </div>
+        {/if}
       {/each}
     {/if}
   </div>
 
   <div class="composer">
+    {#if sendErr}<p class="senderr" role="alert">{sendErr}</p>{/if}
     {#if replyTo}
       <div class="replying"><Icon name="reply" size={13} /><span class="ellipsis">{t('chat.replying', { name: replyTo.author.name })}</span><button class="icon-btn sm" onclick={() => (replyTo = null)} aria-label={t('common.cancel')}><Icon name="x" size={14} /></button></div>
     {/if}
@@ -216,5 +256,7 @@
   .sugg { position: absolute; bottom: calc(100% - 4px); left: 12px; right: 12px; z-index: 6; padding: 4px; display: flex; flex-direction: column; border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
   .sugg button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--radius-sm); font-size: 0.9rem; }
   .sugg button:hover, .sugg button:focus-visible { background: var(--accent-1); }
+  .sys { display: flex; align-items: center; gap: 8px; justify-content: center; padding: 8px 14px; color: var(--t2); font-size: 0.84rem; text-align: center; } .sys span:first-of-type { flex: 0 1 auto; }
+  .msg.ment { box-shadow: inset 2px 0 0 var(--accent-3); } .un.me { box-shadow: 0 0 0 2px var(--accent-2); } .senderr { color: var(--fault); font-size: 0.82rem; padding: 0 6px 6px; }
   .sk-msg { display: flex; align-items: center; gap: 10px; padding: 8px 14px; } .sk-av { width: 32px; height: 32px; border-radius: 50%; background: var(--s2); } .sk-l { height: 28px; border-radius: 8px; background: var(--s2); }
 </style>

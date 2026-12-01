@@ -19,6 +19,7 @@ function hoistIndex(): Plugin {
 export default defineConfig({
   base: '/static/app/',
   plugins: [svelte(), hoistIndex()],
+  resolve: { alias: { $lib: resolve(import.meta.dirname, 'src/lib') } },
   build: {
     outDir: '../static/app',
     emptyOutDir: true,

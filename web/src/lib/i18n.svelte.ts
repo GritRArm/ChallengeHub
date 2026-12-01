@@ -12,12 +12,16 @@ async function fetchTable(lang: string): Promise<Record<string, string>> {
   return {};
 }
 
-/** Language order: ?lang=xx, then the saved choice (localStorage chub.lang), then "en".
- *  English is always loaded first, so a key missing in another language still shows English instead of a raw key. */
-export async function loadTexts(): Promise<void> {
-  const want = (window as unknown as { CHUB_LANG?: string }).CHUB_LANG || 'en';
-  const en = await fetchTable('en');
-  table = want === 'en' ? en : { ...en, ...(await fetchTable(want)) };
+/** Order of loading (later files win, earlier ones fill the gaps):
+ *    en.json, en.teacher.json, <lang>.json, <lang>.teacher.json
+ *  <lang> is ?lang=xx, then the saved choice (localStorage chub.lang / the user's locale preference), then "en".
+ *  The ".teacher" files belong to the teacher screens and may be missing: that is fine.
+ *  English is always loaded first, so a key missing in another language shows English instead of a raw key. */
+export async function loadTexts(lang?: string): Promise<void> {
+  const want = lang || (window as unknown as { CHUB_LANG?: string }).CHUB_LANG || 'en';
+  const files = want === 'en' ? ['en', 'en.teacher'] : ['en', 'en.teacher', want, `${want}.teacher`];
+  const parts = await Promise.all(files.map(fetchTable));
+  table = Object.assign({}, ...parts);
   document.documentElement.lang = want;
   version++;
 }

@@ -9,6 +9,10 @@ export interface Prefs {
   density: 'comfortable' | 'compact';
   size: 's' | 'm' | 'l';
   motion: 'full' | 'reduced' | 'off';
+  /** Layout and language choices that follow the user (server stores them as chat_width, chat_open, locale). */
+  chatWidth?: number;
+  chatOpen?: boolean;
+  locale?: string;
 }
 
 export interface ThemeMeta {
@@ -30,6 +34,32 @@ export interface Me {
   role: Role;
   avatar: string | null;
   entrant_id: number;
+  /** pending | rejected | active | disabled; limited sessions (pending/rejected) only see the waiting page. */
+  status?: string;
+  username?: string;
+  must_change?: boolean;
+  reject_reason?: string;
+  requested_role?: Role;
+  cohort?: number | null;
+  class_id?: number | null;
+  gogs_state?: string;
+  gogs_user?: string | null;
+  gogs_url_given?: string;
+  prefs?: Record<string, unknown>;
+}
+
+/** GET /api/state: everything the page needs before it knows who is signed in. */
+export interface AppState {
+  server_now: string;
+  setup_needed: boolean;
+  signup_open: boolean;
+  site_name: string;
+  timezone: string;
+  default_theme: string;
+  hidden_themes: string[];
+  user: Me | null;
+  limited: boolean;
+  classes: { id: number; cohort: number; name: string }[];
 }
 
 export interface ChallengeLite {
@@ -38,13 +68,13 @@ export interface ChallengeLite {
   state: ChallengeState;
   mode: 'individual' | 'group';
 }
-export type ChallengeState = 'draft' | 'open' | 'paused' | 'ending' | 'final_running' | 'final_review' | 'finalized';
+export type ChallengeState = 'draft' | 'scheduled' | 'archived' | 'open' | 'paused' | 'ending' | 'final_running' | 'final_review' | 'finalized';
 
 export interface BoardChallenge extends ChallengeLite {
   id: number;
   visibility: 'private' | 'public';
   interval_min: number;
-  next_eval_at: string;
+  next_eval_at: string | null;
   server_now: string;
   end_at: string;
   evals_total: number;
@@ -76,7 +106,7 @@ export interface Member {
   leader: boolean;
 }
 export interface Chip {
-  kind: 'same_as' | 'baseline' | 'excluded';
+  kind: 'same_as' | 'baseline' | 'excluded' | 'excluded_latency' | string;
   rank?: number;
 }
 export interface BoardRow {
@@ -88,6 +118,13 @@ export interface BoardRow {
   provisional: number | null;
   chips: Chip[];
   cards: Record<string, Card>;
+  /** Eval numbers where this entrant's model changed (dotted commit lines in the chart). */
+  commit_evals?: number[];
+  entrant_id?: number;
+  kind?: string;
+  status?: string;
+  mine?: boolean;
+  can_open?: boolean;
 }
 export interface Board {
   challenge: BoardChallenge;
@@ -138,6 +175,8 @@ export interface EvalDetail {
   after: number | null;
   pillars: Record<string, number>;
   rank_in_eval: number | null;
+  /** Final evals stay hidden for members until finalized: only the category and a rounded latency are shown. */
+  hidden?: boolean;
   n_images: number;
   sha7: string;
   classes: { name: string; ap: number; tp: number; fp: number; fn: number }[];
@@ -146,18 +185,42 @@ export interface EvalDetail {
   images: GalleryImage[];
 }
 
-export type FieldType = 'number' | 'bool' | 'select' | 'text' | 'time';
+export interface ChallengeFull {
+  id: number;
+  slug: string;
+  title: string;
+  state: ChallengeState;
+  mode: 'individual' | 'group';
+  visibility: 'private' | 'public';
+  repo_name: string;
+  verify_repo: string;
+  start_at: string | null;
+  end_at: string | null;
+  spec_md: string;
+  row_version: number;
+  classes: { key: string; name: string }[];
+  /** Every setting by its real key (interval_min, n_images, eval_hours{...}, weights{...}, ...). */
+  settings: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+export interface DiffItem { key: string; before: unknown; after: unknown; audit_id?: number; by?: string }
 export interface ControlState {
-  values: Record<string, string | number | boolean>;
-  pools: { name: string; count: number; clusters: number; warnings: number }[];
-  status: {
-    queue: number; capacity: string; server_now: string;
-    health: { name: string; ok: boolean; detail: string }[];
-    current_eval: { number: number; done: number; total: number } | null;
-  };
+  challenge: ChallengeFull;
+  health: { sandbox_ok: boolean; engine_ok: boolean; gogs: { state: string }; disk: { free_gb: number; total_gb: number }; queue: Record<string, number> } | null;
+  open_check: { problems: string[]; warnings: string[] } | null;
 }
 
-export interface Channel { id: string; name: string; topic: string; unread: number; kind: 'announce' | 'chat' | 'private' }
+export interface Channel {
+  id: string;
+  name: string;
+  topic: string;
+  unread: number;
+  mentions?: number;
+  /** announcements | general | challenge | group | validators | direct ... (server kinds) */
+  kind: string;
+  can_post: boolean;
+  locked?: boolean;
+  slow_mode_s?: number;
+}
 export interface Message {
   id: number;
   channel: string;
@@ -165,16 +228,25 @@ export interface Message {
   at: string;
   text: string;
   reply_to: { id: number; author: string; text: string } | null;
+  /** kind -> {n, me}; kinds: thumbs_up heart laugh wow thanks check eyes fire */
   reactions: Record<string, { n: number; me: boolean }>;
+  /** Set for automatic messages (eval finished, setting changed...). */
+  system?: { kind: string; params: Record<string, unknown> } | null;
+  mentions_me?: boolean;
+  deleted?: boolean;
+  edited?: boolean;
+  pinned?: boolean;
 }
-export interface Notif { id: number; kind: 'eval' | 'rank' | 'chip' | 'setting' | 'mention' | 'approval'; text: string; at: string; read: boolean; link: string }
+/** payload carries the numbers and names the text needs; the page turns kind + payload into a sentence. */
+export interface Notif { id: number; kind: string; payload: Record<string, any>; at: string; read: boolean } // eslint-disable-line @typescript-eslint/no-explicit-any
 export interface NeedsItem {
   id: number;
-  kind: 'signup' | 'group' | 'gt' | 'flag' | 'alert' | 'final';
+  kind: string; // signup | group | gt | flag | alert | final
   title: string;
   detail: string;
   at: string;
-  actions: { id: string; label: string; primary?: boolean; danger?: boolean }[];
+  /** href = open a page instead of calling the API. */
+  actions: { id: string; label: string; primary?: boolean; danger?: boolean; href?: string }[];
 }
 
 export interface Api {
@@ -186,17 +258,26 @@ export interface Api {
   myEvals(slug: string): Promise<MyEvals>;
   commits(slug: string): Promise<Record<number, number[]>>;
   evalDetail(slug: string, n: number): Promise<EvalDetail>;
+  state(): Promise<AppState>;
   control(slug: string): Promise<ControlState>;
-  saveControl(slug: string, patch: Record<string, string | number | boolean>): Promise<void>;
-  controlAction(slug: string, action: string): Promise<void>;
+  /** changes: column fields (title, end_at, mode...) plus `settings: {key: value}`. 409 changed_reload = someone else saved first. */
+  saveControl(slug: string, changes: Record<string, unknown>, rowVersion: number): Promise<{ challenge: ChallengeFull; diff: DiffItem[] }>;
+  lifecycle(slug: string, action: string, body?: Record<string, unknown>): Promise<ChallengeFull>;
+  announceDraft(slug: string): Promise<DiffItem[]>;
+  announce(slug: string, text: string, auditIds: number[]): Promise<void>;
+  runNow(slug: string): Promise<void>;
+  skipNext(slug: string): Promise<boolean>;
+  /** Create (returns the /tv/<slug>?k=... path) or revoke (returns null) the read-only TV link. */
+  tvLink(slug: string, create: boolean): Promise<string | null>;
   channels(): Promise<Channel[]>;
   messages(channel: string): Promise<Message[]>;
   send(channel: string, text: string, replyTo?: number): Promise<Message>;
   react(messageId: number, reaction: string): Promise<void>;
-  markRead(channel: string): Promise<void>;
+  markRead(channel: string, lastId?: number): Promise<void>;
   notifications(): Promise<Notif[]>;
+  markNotifsRead(ids?: number[]): Promise<void>;
   needsYou(): Promise<NeedsItem[]>;
   resolveNeeds(id: number, action: string): Promise<void>;
-  savePrefs(p: Prefs): Promise<void>;
+  savePrefs(p: Partial<Prefs>): Promise<void>;
   people(): Promise<{ id: number; name: string }[]>;
 }

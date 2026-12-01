@@ -37,11 +37,11 @@
     {/if}
     <div class="id">
       <div class="l1">
-        <b class="repo ellipsis">{isGroup ? e.name : e.repo}</b>
+        <b class="repo ellipsis">{isGroup ? e.name : e.repo ?? e.name}</b>
         {#each row.chips as c (c.kind)}<span class="chip {c.kind === 'baseline' ? 'accent' : 'grey'}">{#if c.kind === 'same_as'}<Icon name="git-compare-arrows" size={11} />{/if}{chipText(c)}</span>{/each}
       </div>
       <div class="l2 faint">
-        {#if isGroup}<span class="ellipsis">{e.repo}</span><span class="sep">·</span>{:else}<span class="ellipsis nick">{e.name}</span><span class="sep">·</span>{/if}
+        {#if isGroup}{#if e.repo}<span class="ellipsis">{e.repo}</span><span class="sep">·</span>{/if}{:else if e.repo}<span class="ellipsis nick">{e.name}</span><span class="sep">·</span>{/if}
         {#if row.commit}<code>{row.commit.sha7}</code><CopyBtn text={row.commit.sha7} label={t('board.copy_commit')} />{/if}
         <span class="sep">·</span><span class="ev num" data-tip={t('board.evals_tip', { n: minEvals })}>{row.evals_counted}/{minEvals}</span>
       </div>

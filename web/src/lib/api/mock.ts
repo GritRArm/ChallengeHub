@@ -3,9 +3,9 @@
  *  Test hook: window.__chub_mock.finishEval() completes the running eval (rows re-rank). */
 import { cardFor, makeDetail, makeEntrants, mulberry32, hashStr, round2, round1, ME_USER, type Entrant } from './mockdata';
 import type {
-  Api, Board, BoardColumn, BoardRow, Card, ChallengeLite, Channel, ControlState, Me, Message, MyEvals, MyEvalRow, NeedsItem, Notif, Outcome, Role,
+  Api, Board, BoardColumn, ChallengeFull, DiffItem, BoardRow, Card, ChallengeLite, Channel, ControlState, Me, Message, MyEvals, MyEvalRow, NeedsItem, Notif, Outcome, Role,
 } from './types';
-import { CONTROL_DEFAULTS } from '../controlSchema';
+import { SETTING_DEFAULTS } from '../controlSchema';
 
 const q = new URLSearchParams(location.search);
 const role = (q.get('role') as Role) || 'teacher';
@@ -166,7 +166,7 @@ function finishEval() {
   S.doneInCurrent = 0;
   S.nextEvalAt = Date.now() + INTERVAL * 60_000;
   emit();
-  pushNotif({ kind: 'eval', text: `Eval #${n} finished. You scored ${(S.cards.get(`3:${n}`)?.after ?? 0).toFixed(2)}.`, link: `/c/fruit-2026/evals/${n}` });
+  pushNotif({ kind: 'eval_done', payload: { challenge: 'fruit-2026', eval_number: n, score: S.cards.get(`3:${n}`)?.after ?? 0, count: 1 } });
 }
 
 let tickTimer: number | undefined;
@@ -192,46 +192,45 @@ const msg = (channel: string, who: string, min: number, text: string, extra: Par
 });
 const MESSAGES: Record<string, Message[]> = {
   announcements: [
-    msg('announcements', 'Ms. Reyes', 2880, 'Welcome to **Fruit Detect 2026**. Evals run every 15 minutes, 8:00 to 18:00. Use the student kit and push `miner.py` + `model.onnx`.', { reactions: { 'thumbs-up': { n: 14, me: true }, rocket: { n: 6, me: false } } }),
-    msg('announcements', 'Ms. Reyes', 190, 'Setting change: images per eval 12 to 16 from the next eval. Latency limit stays 250 ms. @everyone', { reactions: { eye: { n: 9, me: false } } }),
+    msg('announcements', 'Ms. Reyes', 2880, 'Welcome to **Fruit Detect 2026**. Evals run every 15 minutes, 8:00 to 18:00. Use the student kit and push `miner.py` + `model.onnx`.', { reactions: { 'thumbs_up': { n: 14, me: true }, wow: { n: 6, me: false } } }),
+    msg('announcements', 'Ms. Reyes', 190, 'Setting change: images per eval 12 to 16 from the next eval. Latency limit stays 250 ms. @everyone', { reactions: { eyes: { n: 9, me: false } } }),
     msg('announcements', 'Ms. Reyes', 25, 'The window is now the last 30 counted evals. Entrants below 30 show a grey divider until they qualify.'),
   ],
   general: [
     msg('general', 'Aiko', 95, 'my FP score keeps dropping after the new commit, anyone else seeing this?'),
-    msg('general', 'Lucas', 90, 'Raise your confidence threshold. I went from 0.25 to 0.4 and FP jumped.', { reactions: { 'thumbs-up': { n: 3, me: false }, zap: { n: 1, me: true } } }),
+    msg('general', 'Lucas', 90, 'Raise your confidence threshold. I went from 0.25 to 0.4 and FP jumped.', { reactions: { 'thumbs_up': { n: 3, me: false }, fire: { n: 1, me: true } } }),
     msg('general', 'Priya', 71, 'Eval #30 was brutal for banana, mAP 61 for me.', {}),
-    msg('general', 'Minsu', 44, '@Priya same here. Class AP for banana looks low in the detail page, gallery shows FN on the small ones.', { reply_to: { id: 103, author: 'Priya', text: 'Eval #30 was brutal for banana, mAP 61 for me.' }, reactions: { eye: { n: 2, me: false } } }),
-    msg('general', 'Omar', 21, 'rank 3 down to 5 in one eval, what happened @Minsu', { reactions: { flame: { n: 4, me: false } } }),
-    msg('general', 'Minsu', 18, 'Leader had a bad run, nothing I did :)', { reactions: { smile: { n: 5, me: true } } }),
+    msg('general', 'Minsu', 44, '@Priya same here. Class AP for banana looks low in the detail page, gallery shows FN on the small ones.', { reply_to: { id: 103, author: 'Priya', text: 'Eval #30 was brutal for banana, mAP 61 for me.' }, reactions: { eyes: { n: 2, me: false } } }),
+    msg('general', 'Omar', 21, 'rank 3 down to 5 in one eval, what happened @Minsu', { reactions: { fire: { n: 4, me: false } } }),
+    msg('general', 'Minsu', 18, 'Leader had a bad run, nothing I did :)', { reactions: { laugh: { n: 5, me: true } } }),
     msg('general', 'Sofia', 6, 'Next eval in ~9 min. Good luck all.', { reactions: { heart: { n: 2, me: false } } }),
   ],
   help: [
     msg('help', 'Kenji', 300, 'Gogs says "repo not found" when I verify. Do I need to make it public?'),
     msg('help', 'Tariq', 280, 'Validator here: no, private is fine. Check the `.verify` file is in the repo root and pushed to `main`.', { reactions: { check: { n: 2, me: false } } }),
     msg('help', 'Elena', 40, 'What does the grey card with "sandbox restarted" mean? Is that my fault?'),
-    msg('help', 'Ms. Reyes', 35, 'Grey = not counted, never your fault. Red is only for your own crashes, timeouts and bad output.', { reactions: { 'thumbs-up': { n: 7, me: true } } }),
+    msg('help', 'Ms. Reyes', 35, 'Grey = not counted, never your fault. Red is only for your own crashes, timeouts and bad output.', { reactions: { 'thumbs_up': { n: 7, me: true } } }),
   ],
   validators: [msg('validators', 'Tariq', 500, 'Similarity check on #9 and #10 flagged: same ONNX hash. Teacher decides.'), msg('validators', 'Ms. Reyes', 480, 'Looking now. Thanks.')],
   'dm-aiko': [msg('dm-aiko', 'Aiko', 130, 'can you share how you split the dataset?')],
 };
 const CHANNELS: Channel[] = [
-  { id: 'announcements', name: 'announcements', topic: 'Teacher posts. Read-only.', unread: 1, kind: 'announce' },
-  { id: 'general', name: 'general', topic: 'Everything about the challenge', unread: 3, kind: 'chat' },
-  { id: 'help', name: 'help', topic: 'Ask. Validators answer.', unread: 0, kind: 'chat' },
-  { id: 'validators', name: 'validators', topic: 'Validators and teachers only', unread: 2, kind: 'private' },
-  { id: 'dm-aiko', name: 'Aiko', topic: 'Direct message', unread: 1, kind: 'private' },
+  { id: 'announcements', name: 'announcements', topic: '', unread: 1, kind: 'announcements', can_post: role === 'teacher' },
+  { id: 'general', name: 'general', topic: '', unread: 3, kind: 'general', can_post: true },
+  { id: 'help', name: 'help', topic: '', unread: 0, kind: 'challenge', can_post: true },
+  { id: 'validators', name: 'validators', topic: '', unread: 2, kind: 'validators', can_post: true },
+  { id: 'dm-aiko', name: 'Aiko', topic: '', unread: 1, kind: 'direct', can_post: true },
 ];
 const NOTIFS: Notif[] = [
-  { id: 1, kind: 'eval', text: 'Eval #31 finished. Your score 41.20, rank 3.', at: ago(14), read: false, link: '/c/fruit-2026/evals/31' },
-  { id: 2, kind: 'setting', text: 'Teacher changed images per eval to 16.', at: ago(190), read: false, link: '/c/fruit-2026/board' },
-  { id: 3, kind: 'mention', text: 'Priya mentioned you in #general.', at: ago(44), read: false, link: '/c/fruit-2026/board' },
-  { id: 4, kind: 'chip', text: 'Your model is no longer marked "same as" another entrant.', at: ago(1500), read: true, link: '/c/fruit-2026/board' },
-  { id: 5, kind: 'rank', text: 'You moved up to rank 3.', at: ago(2900), read: true, link: '/c/fruit-2026/board' },
+  { id: 1, kind: 'eval_done', payload: { challenge: 'fruit-2026', eval_number: 31, score: 41.2, count: 1 }, at: ago(14), read: false },
+  { id: 2, kind: 'challenge_state', payload: { challenge: 'fruit-2026', state: 'paused' }, at: ago(190), read: false },
+  { id: 3, kind: 'mention', payload: { channel: 'general', challenge: 'fruit-2026', by: 'Priya' }, at: ago(44), read: false },
+  { id: 4, kind: 'eval_done', payload: { challenge: 'fruit-2026', eval_number: 29, score: 38.5, count: 1 }, at: ago(1500), read: true },
 ];
-function pushNotif(n: Partial<Notif>) { NOTIFS.unshift({ id: Date.now(), kind: 'eval', text: '', at: iso(Date.now()), read: false, link: '/', ...n } as Notif); }
+function pushNotif(n: Partial<Notif>) { NOTIFS.unshift({ id: Date.now(), kind: 'eval_done', payload: {}, at: iso(Date.now()), read: false, ...n } as Notif); }
 
 let NEEDS: NeedsItem[] = [
-  { id: 1, kind: 'signup', title: '3 sign-ups waiting', detail: 'Rina K., Dev P., Maya L. (class 10B)', at: ago(12), actions: [{ id: 'approve', label: 'Approve all', primary: true }, { id: 'open', label: 'Review' }] },
+  { id: 1, kind: 'signup', title: '3 sign-ups waiting', detail: 'Rina K., Dev P., Maya L. (class 10B)', at: ago(12), actions: [{ id: 'approve_signups', label: 'Approve all', primary: true }, { id: 'open_users', label: 'Review', href: '/admin/users' }] },
   { id: 2, kind: 'group', title: 'Group proposal: Team Lynx', detail: 'Proposed by Hana. 3 members, leader Hana.', at: ago(55), actions: [{ id: 'approve', label: 'Approve', primary: true }, { id: 'reject', label: 'Decline', danger: true }] },
   { id: 3, kind: 'gt', title: '14 images in the GT inbox', detail: 'Uploaded by validator Tariq. Labels optional.', at: ago(130), actions: [{ id: 'open', label: 'Open inbox', primary: true }] },
   { id: 4, kind: 'flag', title: 'Similarity flag: Ivan matches Tariq', detail: 'Same model hash. Placed below the original.', at: ago(210), actions: [{ id: 'keep', label: 'Keep below', primary: true }, { id: 'exclude', label: 'Exclude' }, { id: 'clear', label: 'Not a copy' }] },
@@ -243,15 +242,13 @@ function myEntrant(): Entrant { return S.entrants.find((e) => e.name === ME_USER
 function p95For(e: Entrant, n: number): number { const r = mulberry32(hashStr(`p${e.id}${n}`)); return Math.round(100 + r() * 90); }
 
 /* ---------- control ---------- */
-let CONTROL: ControlState = {
-  values: { ...CONTROL_DEFAULTS },
-  pools: [{ name: 'Sample', count: 40, clusters: 6, warnings: 0 }, { name: 'Live', count: 612, clusters: 48, warnings: 2 }, { name: 'Final (hidden)', count: 200, clusters: 21, warnings: 0 }],
-  status: {
-    queue: 2, capacity: '17 entrants · about 3 min per eval · 20% of the 15 min slot', server_now: iso(Date.now()),
-    health: [{ name: 'Sandbox', ok: true, detail: 'engine ready, image chub-sandbox:1' }, { name: 'Gogs', ok: false, detail: 'last poll failed 2 min ago' }, { name: 'Disk', ok: true, detail: '38 GB free' }],
-    current_eval: { number: 32, done: 11, total: 17 },
-  },
+let CHALLENGE: ChallengeFull = {
+  id: 1, slug: 'fruit-2026', title: 'Fruit Detect 2026', state: 'open', mode: 'individual', visibility: 'private', repo_name: 'tv-fruit-2026', verify_repo: 'tv-verify',
+  start_at: '2026-11-30T08:00:00Z', end_at: '2026-12-10T18:00:00Z', spec_md: '', row_version: 3, classes: [{ key: 'apple', name: 'apple' }, { key: 'banana', name: 'banana' }, { key: 'orange', name: 'orange' }],
+  settings: { ...SETTING_DEFAULTS },
 };
+let DRAFT: DiffItem[] = [];
+let TV: string | null = null;
 
 export const mock: Api = {
   mock: true,
@@ -284,9 +281,24 @@ export const mock: Api = {
   async commits(_slug: string) {
     return wait(Object.fromEntries(S.entrants.map((e) => [e.id, e.commits])));
   },
-  control: () => wait(structuredClone(CONTROL)),
-  async saveControl(_s, patch) { CONTROL = { ...CONTROL, values: { ...CONTROL.values, ...patch } }; await wait(0, 200); },
-  async controlAction(_s, a) { if (a === 'run_now') { S.doneInCurrent = 0; emit(); } await wait(0, 150); },
+  state: () => wait({ server_now: iso(Date.now()), setup_needed: false, signup_open: true, site_name: 'Challenge Hub', timezone: 'UTC', default_theme: 'midnight', hidden_themes: [], user: meUser(), limited: false, classes: [{ id: 1, cohort: 2026, name: '10A' }] }),
+  control: () => wait({ challenge: structuredClone(CHALLENGE), health: { sandbox_ok: true, engine_ok: true, gogs: { state: 'ok' }, disk: { free_gb: 38, total_gb: 120 }, queue: { eval: 2 } }, open_check: null }),
+  async saveControl(_s, changes, rowVersion) {
+    if (rowVersion !== CHALLENGE.row_version) throw Object.assign(new Error('changed_reload'), { code: 'changed_reload' });
+    const diff: DiffItem[] = [];
+    const { settings, ...cols } = changes as { settings?: Record<string, unknown> };
+    for (const [k, v] of Object.entries(cols)) { diff.push({ key: k, before: (CHALLENGE as never)[k], after: v, audit_id: 100 + diff.length }); (CHALLENGE as never)[k] = v as never; }
+    for (const [k, v] of Object.entries(settings ?? {})) { diff.push({ key: k, before: CHALLENGE.settings[k], after: v, audit_id: 100 + diff.length }); CHALLENGE.settings[k] = v; }
+    CHALLENGE.row_version++;
+    DRAFT = [...DRAFT, ...diff];
+    return wait({ challenge: structuredClone(CHALLENGE), diff }, 200);
+  },
+  async lifecycle(_s, action) { const m: Record<string, ChallengeFull['state']> = { pause: 'paused', resume: 'open', open: 'open', stop: 'ending', draft: 'draft', finalize: 'finalized', archive: 'archived', reopen: 'open' }; CHALLENGE = { ...CHALLENGE, state: m[action] ?? CHALLENGE.state, row_version: CHALLENGE.row_version + 1 }; return wait(structuredClone(CHALLENGE), 150); },
+  announceDraft: () => wait(DRAFT),
+  async announce() { DRAFT = []; await wait(0, 100); },
+  async runNow() { S.doneInCurrent = 0; emit(); await wait(0, 150); },
+  async skipNext() { return wait(true, 100); },
+  async tvLink(_s, create) { TV = create ? '/tv/fruit-2026?k=demo-token' : null; return wait(TV, 100); },
   channels: () => wait(CHANNELS.filter((c) => role !== 'student' || c.id !== 'validators')),
   messages: (c) => wait((MESSAGES[c] || []).map((m) => ({ ...m, reactions: { ...m.reactions } }))),
   async send(channel, text, replyTo) {
@@ -303,6 +315,7 @@ export const mock: Api = {
     await wait(0, 30);
   },
   async markRead(c) { const ch = CHANNELS.find((x) => x.id === c); if (ch) ch.unread = 0; },
+  async markNotifsRead() { NOTIFS.forEach((n) => (n.read = true)); },
   notifications: () => wait(NOTIFS.map((n) => ({ ...n }))),
   needsYou: () => wait(NEEDS.map((n) => ({ ...n }))),
   async resolveNeeds(id) { NEEDS = NEEDS.filter((n) => n.id !== id); await wait(0, 120); },

@@ -14,6 +14,7 @@
   import { newGroup } from '../lib/scrollsync';
   import { t } from '../lib/i18n.svelte';
   import { router } from '../lib/router.svelte';
+  import { isMock } from '../lib/api';
   import { clock } from '../lib/clock.svelte';
   import { clock as fmtClock } from '../lib/format';
   import { dur } from '../lib/prefs.svelte';
@@ -21,7 +22,7 @@
 
   let { slug }: { slug: string } = $props();
   // svelte-ignore state_referenced_locally
-  const store = new BoardStore(slug);
+  const store = new BoardStore(slug, isMock ? '' : router.route.query.get('k') ?? '');
   const group = newGroup();
   let page = $state(0);
   let perPage = $state(5);
@@ -68,7 +69,7 @@
     <span class="spacer"></span>
     {#if banner}<div class="banner" transition:fade={{ duration: dur(200) }}><Icon name="check-check" size={26} />{t('tv.finished', { n: banner })}</div>{/if}
     {#if ch}
-      <Countdown nextAt={ch.next_eval_at} intervalMin={ch.interval_min} skew={store.skew} size={88} running={ch.current_eval?.state === 'running'} big />
+      {#if ch.next_eval_at}<Countdown nextAt={ch.next_eval_at} intervalMin={ch.interval_min} skew={store.skew} size={88} running={ch.current_eval?.state === 'running'} big />{/if}
       <span class="chip big {ch.state === 'open' ? 'ok' : 'wait'}">{t(`state.${ch.state}`)}</span>
     {/if}
   </header>

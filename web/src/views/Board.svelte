@@ -83,7 +83,7 @@
       </div>
       <span class="spacer"></span>
       {#if ch}
-        <Countdown nextAt={ch.next_eval_at} intervalMin={ch.interval_min} skew={store.skew} running={ch.current_eval?.state === 'running'} />
+        {#if ch.next_eval_at}<Countdown nextAt={ch.next_eval_at} intervalMin={ch.interval_min} skew={store.skew} running={ch.current_eval?.state === 'running'} />{/if}
         <span class="chip {stateTone}"><span class="sdot"></span>{t(`state.${ch.state}`)}</span>
       {/if}
       <button class="icon-btn" onclick={refresh} aria-label={t('board.refresh')} data-tip={t('board.refresh')}><span class:spin={spinning} class="ri"><Icon name="refresh-cw" size={17} /></span></button>

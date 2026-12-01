@@ -1,6 +1,7 @@
 /** Personal options: theme, accent, density, text size, motion. Production stores them via the API (they follow the
  *  user to any lab PC); localStorage is the pre-paint cache the boot script reads. */
 import { api } from './api';
+import { themeId } from './api/client';
 import type { Prefs, ThemeMeta } from './api/types';
 
 export const DEFAULT_PREFS: Prefs = { theme: 'midnight', accent: '', density: 'comfortable', size: 'm', motion: 'full' };
@@ -79,6 +80,20 @@ function persist() {
     /* private mode: options just do not persist */
   }
   void api.savePrefs({ ...prefs }).catch(() => {});
+}
+
+/** After sign-in: the account's saved options win over the browser cache (they follow the user to any lab PC). */
+export async function applyServerPrefs(p: Record<string, unknown>, defaultTheme: string): Promise<void> {
+  const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
+  const theme = str(p.theme) ? themeId(str(p.theme)) : prefs.theme || defaultTheme;
+  await cssLink(theme);
+  prefs.theme = theme;
+  prefs.accent = str(p.accent);
+  prefs.density = (str(p.density, prefs.density) as Prefs['density']);
+  prefs.size = (str(p.text_size, prefs.size) as Prefs['size']);
+  prefs.motion = (str(p.motion, prefs.motion) as Prefs['motion']);
+  applyAttrs();
+  try { localStorage.setItem('chub.prefs', JSON.stringify({ ...prefs })); } catch { /* optional */ }
 }
 
 /** Pause CSS background animation while the tab is hidden; the app.css rule reads data-hidden. */

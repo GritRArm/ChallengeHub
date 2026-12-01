@@ -1,7 +1,10 @@
 <!--
   App.svelte
-  Shows: The page frame: routes the address to a screen, shows the header, the resizable chat panel on the right (or bottom bar and chat sheet on phones), toasts, and the TV page full screen.
-  API data: Only session data (me, challenges) through lib/session; screens fetch their own data.
+  Shows: the page frame. Decides what to show from the sign-in phase (first-time setup, sign-in, waiting for approval,
+         must change password, or the app) and the address: the header, the resizable chat panel on the right (a
+         full-screen sheet on phones), the bottom bar on phones, toasts, and the TV page full screen.
+         Heavy or rare screens are loaded on demand (lazy imports) to keep the first load small.
+  API data: GET /api/state through lib/session; every screen loads its own data.
 -->
 <script lang="ts">
   import { onMount, tick, type Component } from 'svelte';
@@ -16,7 +19,8 @@
   import Skeleton from './lib/components/Skeleton.svelte';
   import Icon from './lib/components/Icon.svelte';
   import { router, setNavHook } from './lib/router.svelte';
-  import { session, ui, setChatW, setChatOpen, bootSession } from './lib/session.svelte';
+  import ExtHost from '$lib/components/teacher/ExtHost.svelte';
+  import { session, ui, setChatW, bootSession, gate, phase } from './lib/session.svelte';
   import { prefs, loadThemes } from './lib/prefs.svelte';
   import { toasts, dismiss } from './lib/toast.svelte';
   import { startClock } from './lib/clock.svelte';
@@ -25,19 +29,49 @@
   import MockBar from './shell/MockBar.svelte';
 
   const r = $derived(router.route);
+  const ph = $derived(phase());
   const tv = $derived(r.name === 'tv');
-  let Lazy = $state<Component<any> | null>(null);
-  let lazyKey = '';
 
-  $effect(() => {
-    const name = r.name;
-    if (name === 'control' || name === 'eval' || name === 'tv') {
-      if (lazyKey === name && Lazy) return;
-      lazyKey = name; Lazy = null;
-      const load = name === 'control' ? import('./views/Control.svelte') : name === 'eval' ? import('./views/EvalDetail.svelte') : import('./views/Tv.svelte');
-      load.then((m) => { if (lazyKey === name) Lazy = m.default as Component<any>; });
-    } else { lazyKey = ''; Lazy = null; }
+  /** Screens loaded on demand. Key = sign-in phase (when not signed in) or route name. */
+  const loaders: Record<string, () => Promise<{ default: Component<any> }>> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+    setup: () => import('./views/auth/Setup.svelte'),
+    signin: () => import('./views/auth/SignIn.svelte'),
+    signup: () => import('./views/auth/SignUp.svelte'),
+    pending: () => import('./views/auth/Pending.svelte'),
+    password: () => import('./views/auth/ChangePassword.svelte'),
+    gogs: () => import('./views/Account.svelte'),
+    control: () => import('./views/Control.svelte'),
+    eval: () => import('./views/EvalDetail.svelte'),
+    tv: () => import('./views/Tv.svelte'),
+    challenges: () => import('./views/student/Challenges.svelte'),
+    challenge: () => import('./views/student/ChallengePage.svelte'),
+    model: () => import('./views/student/Model.svelte'),
+    check: () => import('./views/student/PreflightResult.svelte'),
+    kit: () => import('./views/student/Kit.svelte'),
+    group: () => import('./views/student/GroupPage.svelte'),
+  };
+  const AUTH_PAGES = new Set(['setup', 'signin', 'signup', 'pending', 'password']);
+  const viewKey = $derived.by(() => {
+    if (tv) return 'tv';
+    if (ph === 'boot') return '';
+    if (ph !== 'app') return r.name === 'signup' && ph === 'signin' ? 'signup' : r.name === 'password' && ph === 'password' ? 'password' : ph;
+    if (r.name === 'password') return 'password';
+    return r.name;
   });
+  let Lazy = $state<Component<any> | null>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
+  let lazyKey = '';
+  $effect(() => {
+    const key = viewKey;
+    const load = r.ext ? undefined : loaders[key];
+    if (!load) { lazyKey = ''; Lazy = null; return; }
+    if (lazyKey === key && Lazy) return;
+    lazyKey = key; Lazy = null;
+    load().then((m) => { if (lazyKey === key) Lazy = m.default; });
+  });
+  const lazyProps = $derived({ slug: r.slug, n: r.n });
+
+  // keep the address bar in step with who is signed in
+  $effect(() => { void ph; void r.path; if (session.ready) gate(); });
 
   onMount(() => {
     startClock();
@@ -45,41 +79,44 @@
     setNavHook((go) => {
       const d = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
       if (!d.startViewTransition || prefs.motion === 'off') return go();
-      d.startViewTransition(async () => { go(); await tick(); });
+      const vt = d.startViewTransition(async () => { go(); await tick(); }) as { finished?: Promise<unknown>; ready?: Promise<unknown>; updateCallbackDone?: Promise<unknown> } | undefined;
+      // a transition that is skipped by a newer one rejects these promises: that is normal, never an error
+      vt?.finished?.catch(() => {}); vt?.ready?.catch(() => {}); vt?.updateCallbackDone?.catch(() => {});
     });
     void loadThemes().catch(() => {});
   });
 
   // chat resize
   let dragging = $state(false);
-  function startDrag(e: PointerEvent) {
-    dragging = true;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }
+  function startDrag(e: PointerEvent) { dragging = true; (e.target as HTMLElement).setPointerCapture(e.pointerId); }
   function onDrag(e: PointerEvent) { if (dragging) setChatW(innerWidth - e.clientX); }
-  function endDrag() { dragging = false; }
+  function endDrag() { if (dragging) setChatW(ui.chatW, true); dragging = false; }
   function dragKey(e: KeyboardEvent) {
-    if (e.key === 'ArrowLeft') setChatW(ui.chatW + 24); else if (e.key === 'ArrowRight') setChatW(ui.chatW - 24);
+    if (e.key === 'ArrowLeft') setChatW(ui.chatW + 24, true); else if (e.key === 'ArrowRight') setChatW(ui.chatW - 24, true);
   }
+  const skeleton = $derived(!session.ready || ph === 'boot');
 </script>
 
 {#if tv}
   {#if Lazy}<Lazy slug={r.slug} />{:else}<div class="tvsk"><Skeleton w="60%" h="3rem" /></div>{/if}
+{:else if skeleton}
+  <div class="boot"><Skeleton w="260px" h="1.6rem" /><Skeleton w="100%" h="120px" r="16px" /><Skeleton w="100%" h="360px" r="16px" /></div>
+{:else if ph !== 'app' || (r.name === 'password')}
+  {#if Lazy && AUTH_PAGES.has(viewKey)}<Lazy />{:else}<div class="boot"><Skeleton w="100%" h="360px" r="16px" /></div>{/if}
 {:else}
   <a class="skip" href="#main">{t('app.skip')}</a>
   <Header />
   <div class="body" class:chat={ui.chatOpen && !ui.phone} style:--chat-w="{ui.chatW}px">
     <main id="main" tabindex="-1">
-      {#if !session.ready}
-        <div class="page"><Skeleton w="260px" h="1.6rem" /><Skeleton w="100%" h="120px" r="16px" /><Skeleton w="100%" h="360px" r="16px" /></div>
+      {#if r.ext}{#key r.path}<ExtHost ext={r.ext} />{/key}
       {:else if r.name === 'home'}<Home />
       {:else if r.name === 'board'}{#key r.slug}<Board slug={r.slug} />{/key}
       {:else if r.name === 'evals'}{#key r.slug}<Evals slug={r.slug} />{/key}
-      {:else if r.name === 'eval'}{#if Lazy}{#key r.n}<Lazy slug={r.slug} n={r.n} />{/key}{:else}<div class="page"><Skeleton w="100%" h="300px" r="16px" /></div>{/if}
-      {:else if r.name === 'control'}{#if Lazy}<Lazy slug={r.slug} />{:else}<div class="page"><Skeleton w="100%" h="400px" r="16px" /></div>{/if}
       {:else if r.name === 'appearance'}<Appearance />
-      {:else if r.name === 'data' || r.name === 'groups' || r.name === 'admin'}<Soon kind={r.name} />
-      {:else}<Soon kind="notfound" />{/if}
+      {:else if (r.name === 'data' || r.name === 'groups' || r.name === 'admin')}<Soon kind={r.name} />
+      {:else if r.name === 'notfound'}<Soon kind="notfound" />
+      {:else if Lazy}{#key `${viewKey}|${r.slug}|${r.n}|${r.query.get('job')}`}<Lazy {...lazyProps} />{/key}
+      {:else}<div class="page"><Skeleton w="260px" h="1.6rem" /><Skeleton w="100%" h="300px" r="16px" /></div>{/if}
     </main>
 
     {#if !ui.phone}
@@ -87,7 +124,7 @@
         <div class="aside" style:width="{ui.chatW}px">
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
           <div class="grip" class:on={dragging} role="separator" aria-orientation="vertical" aria-label={t('chat.resize')} tabindex="0" aria-valuenow={ui.chatW} aria-valuemin={320} aria-valuemax={720}
-            onpointerdown={startDrag} onpointermove={onDrag} onpointerup={endDrag} onpointercancel={endDrag} onkeydown={dragKey} ondblclick={() => setChatW(380)}></div>
+            onpointerdown={startDrag} onpointermove={onDrag} onpointerup={endDrag} onpointercancel={endDrag} onkeydown={dragKey} ondblclick={() => setChatW(380, true)}></div>
           <ChatPanel />
         </div>
       {/if}
@@ -99,7 +136,7 @@
   {/if}
 {/if}
 
-{#if isMock && !tv}<MockBar />{/if}
+{#if isMock && !tv && ph === 'app'}<MockBar />{/if}
 
 <div class="toasts" aria-live="polite">
   {#each toasts.list as to (to.id)}
@@ -110,9 +147,10 @@
 </div>
 
 <style>
+  .boot { padding: 40px var(--gutter); max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
   .skip { position: fixed; left: 8px; top: -60px; z-index: 300; background: var(--accent-3); color: var(--accent-ink); padding: 8px 14px; border-radius: var(--radius-md); } .skip:focus { top: 8px; }
   .body { display: flex; align-items: flex-start; min-height: calc(100dvh - var(--header-h)); }
-  main { flex: 1; min-width: 0; outline: none; } 
+  main { flex: 1; min-width: 0; outline: none; }
   .aside { position: sticky; top: var(--header-h); height: calc(100dvh - var(--header-h)); flex: none; display: flex; }
   .aside :global(.chat) { flex: 1; min-width: 0; }
   .grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 9px; cursor: col-resize; z-index: 5; touch-action: none; }

@@ -112,7 +112,7 @@ def check_link(subject_kind: str, subject: dict) -> dict:
     res = gogs.check_verify_file(client(), row["gogs_name"], repo, expected_code=row["code"],
                                  claimed_id=row["gogs_id"])
     if not res.ok:
-        raise ApiError(res.key.replace(".", "_"), 409, code=row["code"], params=res.params,
+        raise ApiError(res.key.replace(".", "_"), 409, verify_code=row["code"], params=res.params,
                        hints=[{"key": k, "params": p} for k, p in res.hints])
     with db.tx():
         db.run("UPDATE verify_codes SET state='used' WHERE id=?", (row["id"],))
@@ -282,9 +282,9 @@ def commit_job(payload: dict, job: jobs.Job) -> dict:
         return {"rejected": "gogs"}
     if not res.ok:
         rej = res.rejection
-        _set(cid, state="rejected", reason_code=rej.code, reason_detail=f"{rej.path}: {rej.detail}"[:500],
+        _set(cid, state="rejected", reason_code=rej.reason_code, reason_detail=f"{rej.path}: {rej.detail}"[:500],
              ended_at=clock.iso())
-        return {"rejected": rej.code}
+        return {"rejected": rej.reason_code}
     _set(cid, state="checking", files=db.dumps(res.files), model_hash=res.model_hash, content_hash=res.content_hash,
          message=getattr(res, "message", "") or "")
     if res.flags and "fork" in res.flags:
@@ -401,8 +401,8 @@ def teacher_upload(actor: dict, ch: dict, e: dict, zip_bytes: bytes, reason: str
     res = fetch.snapshot_from_zip(io.BytesIO(zip_bytes), blobs=blobs(), snapshots_dir=cfg().path("snapshots"),
                                   commit_id=cid)
     if not res.ok:
-        _set(cid, state="rejected", reason_code=res.rejection.code, reason_detail=res.rejection.detail[:500])
-        raise ApiError(f"fetch_{res.rejection.code}", 409, path=res.rejection.path)
+        _set(cid, state="rejected", reason_code=res.rejection.reason_code, reason_detail=res.rejection.detail[:500])
+        raise ApiError(f"fetch_{res.rejection.reason_code}", 409, path=res.rejection.path)
     _set(cid, files=db.dumps(res.files), model_hash=res.model_hash, content_hash=res.content_hash, state="load_test")
     problem = load_test(ch, res.snapshot_dir)
     if problem:
@@ -469,7 +469,7 @@ def preflight_job(payload: dict, job: jobs.Job) -> dict:
     except fetch.FetchError as ex:
         return {"ok": False, "stage": "fetch", "code": getattr(ex, "code", "fetch_failed"), "detail": str(ex)[:300]}
     if not res.ok:
-        return {"ok": False, "stage": "files", "code": res.rejection.code, "path": res.rejection.path,
+        return {"ok": False, "stage": "files", "code": res.rejection.reason_code, "path": res.rejection.path,
                 "detail": res.rejection.detail, "warnings": [w.__dict__ for w in res.warnings]}
     sample = gt_store.usable_pool(ch["id"], "sample")
     gts = gt_store.eval_gt(ch["id"], [p["id"] for p in sample],

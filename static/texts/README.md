@@ -27,6 +27,12 @@ All wording lives in `en.json`. Edit a value, save, reload the page (Ctrl+F5). N
 | `soon` | Placeholder pages that are not built yet |
 | `errors.<code>` | Messages for server errors. The server sends a code such as `forbidden`; the site shows `errors.forbidden` |
 
+## Teacher text files
+The teacher and validator screens keep their wording in `en.teacher.json` (same format). The site loads
+`en.json`, then `en.teacher.json`, then the chosen language and its `.teacher` file; a later file wins if a key
+appears twice. The file may be missing, and then only `en.json` is used. For another language add
+`es.json` and, if needed, `es.teacher.json`.
+
 ## Add a second language
 1. Copy `en.json` to a new file named with the two-letter language code, for example `es.json`.
 2. Translate the values on the right. Keep keys, quotes and `{placeholders}` unchanged.

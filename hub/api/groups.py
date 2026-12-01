@@ -146,6 +146,19 @@ def avatar(request: Request):
     return ok({"avatar": f"/api/blob/avatar/{digest}"})
 
 
+@api(auth="user")
+def classmates(request: Request):
+    """Students a student may invite to a group proposal (GR-07): active, verified, not yet in a group here."""
+    ch = load(request)
+    rows = db.all("SELECT id, nickname, avatar_blob FROM users WHERE role='student' AND status='active' AND "
+                  "gogs_state='verified' AND id<>? AND id NOT IN (SELECT user_id FROM group_members WHERE "
+                  "challenge_id=? AND state IN ('active','invited')) ORDER BY nickname",
+                  (request.state.user["id"], ch["id"]))
+    return ok({"students": [{"id": r["id"], "nickname": r["nickname"],
+                             "avatar": f"/api/blob/avatar/{r['avatar_blob']}" if r["avatar_blob"] else None}
+                            for r in rows]})
+
+
 @api(auth="teacher")
 def ungrouped(request: Request):
     ch = load(request)
@@ -160,6 +173,7 @@ routes = [
     Route("/api/challenges/{slug}/groups/copy", copy, methods=["POST"]),
     Route("/api/challenges/{slug}/groups/propose", propose, methods=["POST"]),
     Route("/api/challenges/{slug}/ungrouped", ungrouped, methods=["GET"]),
+    Route("/api/challenges/{slug}/classmates", classmates, methods=["GET"]),
     Route("/api/groups/{gid:int}/invite-response", invite_response, methods=["POST"]),
     Route("/api/groups/{gid:int}/decide", decide, methods=["POST"]),
     Route("/api/groups/{gid:int}/leader", leader, methods=["POST"]),

@@ -1,56 +1,131 @@
-/** Control panel structure (plan §6a). Labels come from texts: control.group.<id>, control.f.<key>. */
-export type FieldType = 'number' | 'bool' | 'select' | 'text' | 'time';
-export interface Field { key: string; type: FieldType; unit?: string; options?: string[]; step?: number; min?: number; max?: number; wide?: boolean }
-export interface ActionDef { id: string; icon: string; danger?: boolean; confirm?: boolean }
-export interface Group { id: string; icon: string; fields: Field[]; actions?: ActionDef[] }
+/** File: controlSchema.ts
+ *  What: the control panel's fields, one entry per teacher setting, with the real setting keys of the backend
+ *        (hub/challenges.py SETTINGS). Labels come from texts: control.group.<id>, control.f.<key>, control.opt.<value>.
+ *  API data: values are read from / written to GET/PATCH /api/challenges/{slug} (challenge columns + settings).
+ */
+import type { ChallengeFull } from './api/types';
+
+export type FieldType = 'number' | 'bool' | 'select' | 'text' | 'time' | 'hours';
+export interface Field {
+  key: string;
+  type: FieldType;
+  unit?: string;
+  options?: string[];
+  step?: number;
+  min?: number;
+  max?: number;
+  /** column = a challenge column (end_at, mode, visibility...); setting = inside `settings`; the rest are virtual (see toChanges). */
+  where?: 'column' | 'setting' | 'weight' | 'hours';
+  /** Frozen once the challenge has left draft (server rule), shown as a locked field. */
+  frozen?: boolean;
+}
+export interface ActionDef { id: string; icon: string; danger?: boolean; confirm?: boolean; needs?: string[] }
+export interface Group { id: string; icon: string; fields: Field[] }
+
+const S = (key: string, type: FieldType, o: Partial<Field> = {}): Field => ({ key, type, where: 'setting', ...o });
+const C = (key: string, type: FieldType, o: Partial<Field> = {}): Field => ({ key, type, where: 'column', ...o });
 
 export const GROUPS: Group[] = [
   { id: 'period', icon: 'calendar', fields: [
-    { key: 'start_at', type: 'time' }, { key: 'end_at', type: 'time' },
-    { key: 'pause_blocks_commits', type: 'bool' }, { key: 'pause_extends_end', type: 'bool' },
-  ], actions: [{ id: 'extend', icon: 'plus' }, { id: 'pause', icon: 'pause' }, { id: 'stop_now', icon: 'square', danger: true, confirm: true }, { id: 'reopen', icon: 'rotate-ccw' }] },
+    C('start_at', 'time'), C('end_at', 'time'), S('pause_blocks_commits', 'bool'), S('extend_on_pause', 'bool'),
+  ] },
   { id: 'cycle', icon: 'timer', fields: [
-    { key: 'interval_min', type: 'number', unit: 'min', min: 1, max: 240 }, { key: 'images_per_eval', type: 'number', unit: 'img', min: 4, max: 200 },
-    { key: 'eval_hours', type: 'text' }, { key: 'quick_check', type: 'bool' },
-  ], actions: [{ id: 'run_now', icon: 'play' }, { id: 'skip_next', icon: 'skip-forward' }] },
+    S('interval_min', 'number', { unit: 'min', min: 2, max: 1440 }), S('n_images', 'number', { unit: 'img', min: 1, max: 2000 }),
+    { key: 'eh_enabled', type: 'bool', where: 'hours' }, { key: 'eh_start', type: 'text', where: 'hours' }, { key: 'eh_end', type: 'text', where: 'hours' },
+    S('quick_check', 'bool'),
+  ] },
   { id: 'entry', icon: 'users', fields: [
-    { key: 'mode', type: 'select', options: ['individual', 'group'] }, { key: 'group_min', type: 'number', min: 1, max: 10 }, { key: 'group_max', type: 'number', min: 1, max: 10 },
-    { key: 'student_proposals', type: 'bool' }, { key: 'leader_repo_fallback', type: 'bool' }, { key: 'join_open', type: 'bool' }, { key: 'class_filter', type: 'text' },
+    C('mode', 'select', { options: ['individual', 'group'], frozen: true }), S('group_min', 'number', { min: 1, max: 20 }), S('group_max', 'number', { min: 1, max: 20 }),
+    S('group_proposals', 'bool'), S('allow_leader_repo', 'bool'), S('join_open', 'bool'),
   ] },
   { id: 'board', icon: 'trophy', fields: [
-    { key: 'window_k', type: 'number', unit: 'evals', min: 1, max: 200 }, { key: 'min_evals', type: 'number', unit: 'evals', min: 1, max: 200 }, { key: 'drop_zeros', type: 'number', min: 0, max: 10 },
-    { key: 'warmup_zeros', type: 'number', min: 0, max: 10 }, { key: 'final_formula', type: 'select', options: ['final_only', 'blend'] }, { key: 'blend_alpha', type: 'number', step: 0.05, min: 0, max: 1 },
-    { key: 'show_names', type: 'select', options: ['nicknames', 'names'] }, { key: 'open_cards', type: 'bool' },
+    S('window_mode', 'select', { options: ['last_k', 'last_hours'] }), S('window_k', 'number', { unit: 'evals', min: 1, max: 1000 }), S('window_hours', 'number', { unit: 'h', min: 1, max: 1440 }),
+    S('min_evals', 'number', { unit: 'evals', min: 1, max: 1000 }), S('drop_zeros', 'number', { min: 0, max: 100 }), S('warmup_zeros', 'number', { min: 0, max: 100 }),
+    S('final_formula', 'select', { options: ['final', 'blend'] }), S('blend_alpha', 'number', { step: 0.05, min: 0, max: 1 }),
+    S('names', 'select', { options: ['nickname', 'name'] }), S('students_see_others', 'bool'),
   ] },
   { id: 'pools', icon: 'images', fields: [] },
   { id: 'limits', icon: 'gauge', fields: [
-    { key: 'commits_per_day', type: 'number', min: 1, max: 100 }, { key: 'cores', type: 'number', min: 1, max: 64 }, { key: 'memory_mb', type: 'number', unit: 'mb', min: 512, max: 32768 },
-    { key: 'latency_limit_ms', type: 'number', unit: 'ms', min: 10, max: 10000 }, { key: 'latency_pct', type: 'number', unit: 'pct', min: 50, max: 100 },
-    { key: 'load_timeout_s', type: 'number', unit: 's', min: 5, max: 600 }, { key: 'image_timeout_s', type: 'number', unit: 's', min: 1, max: 60 },
-    { key: 'model_cap_mb', type: 'number', unit: 'mb', min: 1, max: 2000 }, { key: 'max_boxes', type: 'number', min: 10, max: 2000 },
+    S('commits_per_day', 'number', { min: 1, max: 100 }), S('cores', 'number', { min: 1, max: 64 }), S('memory_mb', 'number', { unit: 'mb', min: 512, max: 65536 }),
+    S('latency_ms', 'number', { unit: 'ms', min: 1, max: 60000 }), S('latency_q', 'number', { step: 0.01, min: 0.5, max: 1 }),
+    S('load_timeout_s', 'number', { unit: 's', min: 5, max: 600 }), S('image_timeout_s', 'number', { unit: 's', step: 0.5, min: 0.5, max: 120 }),
+    S('max_model_mb', 'number', { unit: 'mb', min: 1, max: 1024 }), S('max_boxes', 'number', { min: 1, max: 10000 }),
   ] },
   { id: 'scoring', icon: 'sigma', fields: [
-    { key: 'preset', type: 'select', options: ['sn44', 'classroom_coco'] }, { key: 'w_map', type: 'number', step: 0.05, min: 0, max: 1 }, { key: 'w_fp', type: 'number', step: 0.05, min: 0, max: 1 },
-    { key: 'theta', type: 'number', step: 0.5, min: 0, max: 100 }, { key: 'beta', type: 'number', step: 0.05, min: 0.1, max: 4 }, { key: 'floor', type: 'number', step: 0.5, min: 0, max: 100 },
-    { key: 'streak_len', type: 'number', min: 1, max: 10 },
+    S('preset', 'select', { options: ['sn44', 'coco'] }),
+    { key: 'w_map50', type: 'number', where: 'weight', step: 0.05, min: 0, max: 1 }, { key: 'w_fp', type: 'number', where: 'weight', step: 0.05, min: 0, max: 1 },
+    S('theta', 'number', { step: 0.5, min: 0, max: 100 }), S('beta', 'number', { step: 0.05, min: 0, max: 100 }), S('floor', 'number', { step: 0.5, min: 0, max: 100 }),
+    S('streak_len', 'number', { min: 1, max: 3 }),
   ] },
   { id: 'reveal', icon: 'eye', fields: [
-    { key: 'live_images', type: 'bool' }, { key: 'live_gt', type: 'bool' }, { key: 'live_logs', type: 'bool' }, { key: 'final_reveal', type: 'select', options: ['never', 'after_finalize'] },
+    S('reveal_live_images', 'bool'), S('reveal_live_gt', 'bool'), S('reveal_live_logs', 'bool'), S('reveal_final_after', 'bool'),
   ] },
   { id: 'integrity', icon: 'shield', fields: [
-    { key: 'visibility', type: 'select', options: ['private', 'public'] }, { key: 'tie_threshold', type: 'number', step: 0.001, min: 0, max: 1 },
-    { key: 'tie_recent_n', type: 'number', min: 2, max: 50 }, { key: 'tie_hist_n', type: 'number', min: 2, max: 50 }, { key: 'copy_placement', type: 'select', options: ['below_original', 'excluded'] },
-  ], actions: [{ id: 'baselines', icon: 'flag' }, { id: 'rescore', icon: 'refresh-cw' }, { id: 'clear_latency', icon: 'eraser' }, { id: 'invalidate', icon: 'ban', danger: true, confirm: true }, { id: 'delete_eval', icon: 'trash', danger: true, confirm: true }] },
+    C('visibility', 'select', { options: ['private', 'public'] }), S('tiebreak_threshold', 'number', { step: 0.1, min: 0, max: 100 }),
+    S('tiebreak_recent_n', 'number', { min: 1, max: 100 }), S('tiebreak_hist_n', 'number', { min: 1, max: 100 }), S('copy_placement', 'select', { options: ['below', 'exclude'] }),
+  ] },
   { id: 'status', icon: 'activity', fields: [] },
 ];
 
-export const CONTROL_DEFAULTS: Record<string, string | number | boolean> = {
-  start_at: '2026-11-30T08:00', end_at: '2026-12-10T18:00', pause_blocks_commits: false, pause_extends_end: true,
-  interval_min: 15, images_per_eval: 16, eval_hours: '08:00-18:00', quick_check: true,
-  mode: 'individual', group_min: 2, group_max: 4, student_proposals: true, leader_repo_fallback: false, join_open: true, class_filter: 'Year 10, 11',
-  window_k: 30, min_evals: 30, drop_zeros: 2, warmup_zeros: 1, final_formula: 'final_only', blend_alpha: 0.5, show_names: 'nicknames', open_cards: false,
-  commits_per_day: 6, cores: 2, memory_mb: 4096, latency_limit_ms: 250, latency_pct: 95, load_timeout_s: 60, image_timeout_s: 5, model_cap_mb: 100, max_boxes: 300,
-  preset: 'sn44', w_map: 0.65, w_fp: 0.35, theta: 45, beta: 1.1, floor: 0, streak_len: 3,
-  live_images: true, live_gt: true, live_logs: true, final_reveal: 'after_finalize',
-  visibility: 'private', tie_threshold: 0.041, tie_recent_n: 10, tie_hist_n: 10, copy_placement: 'below_original',
+export type Values = Record<string, string | number | boolean>;
+
+/** ChallengeFull -> the flat map the panel edits (virtual fields for the weights and eval hours included). */
+export function flatten(ch: ChallengeFull): Values {
+  const v: Values = {};
+  const s = ch.settings ?? {};
+  for (const g of GROUPS) for (const f of g.fields) {
+    if (f.where === 'column') v[f.key] = ((ch as unknown as Record<string, unknown>)[f.key] as string) ?? '';
+    else if (f.where === 'setting') v[f.key] = s[f.key];
+  }
+  v.w_map50 = s.weights?.map50 ?? 0;
+  v.w_fp = s.weights?.fp ?? 0;
+  v.eh_enabled = !!s.eval_hours?.enabled;
+  v.eh_start = s.eval_hours?.start ?? '08:00';
+  v.eh_end = s.eval_hours?.end ?? '18:00';
+  return v;
+}
+
+/** The PATCH body for the keys the teacher changed. */
+export function toChanges(keys: string[], draft: Values, ch: ChallengeFull): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const settings: Record<string, unknown> = {};
+  const touched = new Set(keys);
+  for (const k of keys) {
+    const f = GROUPS.flatMap((g) => g.fields).find((x) => x.key === k);
+    if (!f) continue;
+    if (f.where === 'column') out[k] = draft[k];
+    else if (f.where === 'setting') settings[k] = draft[k];
+  }
+  if (touched.has('w_map50') || touched.has('w_fp')) {
+    settings.weights = { ...(ch.settings.weights ?? {}), map50: Number(draft.w_map50), fp: Number(draft.w_fp) };
+  }
+  if (touched.has('eh_enabled') || touched.has('eh_start') || touched.has('eh_end')) {
+    settings.eval_hours = { ...(ch.settings.eval_hours ?? { days: [0, 1, 2, 3, 4] }), enabled: !!draft.eh_enabled, start: String(draft.eh_start), end: String(draft.eh_end) };
+  }
+  if (Object.keys(settings).length) out.settings = settings;
+  return out;
+}
+
+/** Lifecycle buttons that make sense in each state (server rules in hub/challenges.py). */
+export const ACTIONS: Record<string, ActionDef[]> = {
+  draft: [{ id: 'open', icon: 'play' }],
+  scheduled: [{ id: 'open', icon: 'play' }, { id: 'draft', icon: 'rotate-ccw' }],
+  open: [{ id: 'run_now', icon: 'zap' }, { id: 'skip_next', icon: 'skip-forward' }, { id: 'pause', icon: 'pause' }, { id: 'stop', icon: 'square', danger: true, confirm: true, needs: ['reason'] }],
+  paused: [{ id: 'resume', icon: 'play' }, { id: 'stop', icon: 'square', danger: true, confirm: true, needs: ['reason'] }],
+  ending: [],
+  final_running: [],
+  final_review: [{ id: 'finalize', icon: 'trophy', confirm: true }, { id: 'reopen', icon: 'rotate-ccw', confirm: true, needs: ['reason', 'end_at'] }],
+  finalized: [{ id: 'reopen', icon: 'rotate-ccw', confirm: true, needs: ['reason', 'end_at'] }, { id: 'archive', icon: 'folder-open' }],
+  archived: [],
+};
+
+/** Real defaults, used by the preview mock so it behaves like the server. */
+export const SETTING_DEFAULTS: Record<string, unknown> = {
+  pause_blocks_commits: true, extend_on_pause: false, interval_min: 15, n_images: 16, eval_hours: { enabled: false, days: [0, 1, 2, 3, 4], start: '08:00', end: '18:00' }, quick_check: true,
+  group_min: 2, group_max: 4, group_proposals: true, allow_leader_repo: false, join_open: true,
+  window_mode: 'last_k', window_k: 30, window_hours: 24, min_evals: 30, drop_zeros: 2, warmup_zeros: 0, final_formula: 'final', blend_alpha: 0.5, names: 'nickname', students_see_others: false,
+  commits_per_day: 3, cores: 2, memory_mb: 4096, latency_ms: 250, latency_q: 0.95, load_timeout_s: 60, image_timeout_s: 5, max_model_mb: 50, max_boxes: 300,
+  preset: 'sn44', weights: { map50: 0.6, fp: 0.4 }, theta: 40, beta: 1.1, floor: 0, streak_len: 3,
+  reveal_live_images: true, reveal_live_gt: true, reveal_live_logs: true, reveal_final_after: true,
+  tiebreak_threshold: 3.9, tiebreak_recent_n: 10, tiebreak_hist_n: 10, copy_placement: 'below',
 };

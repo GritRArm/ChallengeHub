@@ -46,6 +46,9 @@
       <div class="notice {tone}" role="status"><Icon name={d.outcome === 'own_fail' ? 'circle-x' : 'info'} size={18} /><span>{d.reason}</span></div>
     {/if}
 
+    {#if d.hidden}
+      <div class="empty glass"><div class="ico"><Icon name="lock" size={22} /></div><h3>{t('eval.hidden_title')}</h3><p>{t('eval.hidden_body')}</p></div>
+    {:else}
     <div class="kpis">
       <div class="kpi glass"><span class="k-label">{t('eval.score')}</span><span class="k-num"><Num value={d.after} /></span><span class="k-sub">{t('eval.raw')} {f2(d.raw)}</span></div>
       <div class="kpi glass"><span class="k-label">{t('eval.rank_in_eval')}</span><span class="k-num">{d.rank_in_eval ? '#' + d.rank_in_eval : '–'}</span><span class="k-sub">{t('eval.images', { n: d.n_images })}</span></div>
@@ -92,6 +95,7 @@
     </section>
 
     <Gallery images={d.images} classes={d.classes.map((c) => c.name)} />
+    {/if}
   {/if}
 </div>
 

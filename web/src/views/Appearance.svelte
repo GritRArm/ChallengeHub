@@ -9,6 +9,7 @@
   import EvalCard from '../lib/components/EvalCard.svelte';
   import Skeleton from '../lib/components/Skeleton.svelte';
   import { loadThemes, prefs, setPref, themes } from '../lib/prefs.svelte';
+  import { session } from '../lib/session.svelte';
   import { t } from '../lib/i18n.svelte';
   import type { Card, Prefs } from '../lib/api/types';
 
@@ -34,7 +35,7 @@
     {#if !themes.loaded}
       {#each Array(9) as _, i (i)}<Skeleton w="100%" h="196px" r="16px" />{/each}
     {:else}
-      {#each themes.list as m (m.id)}
+      {#each themes.list.filter((x) => !(session.app?.hidden_themes ?? []).includes(x.id)) as m (m.id)}
         {@const sel = m.id === prefs.theme}
         <button class="tc" class:sel onclick={() => pick(m.id)} aria-pressed={sel} aria-label={m.name}>
           <div class="pv" data-theme-scope={m.id} data-accent={sel && prefs.accent ? prefs.accent : undefined}>

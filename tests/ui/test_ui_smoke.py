@@ -123,7 +123,7 @@ def test_loaded_js_on_first_board_view_within_budget(browser, base):
     page.on("response", lambda r: urls.append(r.url) if r.url.endswith(".js") else None)
     page.goto(f"{base}/c/fruit-2026/board?mock=1&static=1", wait_until="networkidle")
     page.wait_for_selector(".row .c")
-    total = sum(_gz(STATIC / "app" / u.split("/static/app/")[1]) for u in urls)
+    total = sum(_gz(STATIC / "app" / u.split("/static/app/")[1]) for u in urls if "/static/app/" in u)
     assert total <= JS_BUDGET_KB * 1024, f"{total / 1024:.1f} KB gzip: {urls}"
     assert not any("LineChart" in u for u in urls), "chart library must be lazy"
     ctx.close()

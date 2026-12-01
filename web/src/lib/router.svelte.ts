@@ -1,11 +1,16 @@
 /** Client-side router on the history API. Routes are plain paths so the server can map them all to index.html. */
+import { matchExt, type ExtMatch } from './extRoutes';
+
 export type RouteName =
-  | 'home' | 'board' | 'evals' | 'eval' | 'control' | 'data' | 'groups' | 'admin' | 'tv' | 'appearance' | 'notfound';
+  | 'home' | 'board' | 'evals' | 'eval' | 'control' | 'data' | 'groups' | 'admin' | 'tv' | 'appearance' | 'notfound'
+  | 'setup' | 'signin' | 'signup' | 'pending' | 'password' | 'gogs' | 'challenges' | 'challenge' | 'model' | 'check' | 'kit' | 'group';
 
 export interface Route {
   name: RouteName;
   slug: string;
   n: number;
+  /** Set when an extra (teacher / validator) route matched: App hands it to ExtHost. */
+  ext?: ExtMatch;
   path: string;
   query: URLSearchParams;
 }
@@ -15,11 +20,18 @@ export function parse(url: URL): Route {
   const query = url.searchParams;
   const base = { slug: '', n: 0, path, query };
   let m: RegExpMatchArray | null;
+  const ext = matchExt(path);
+  if (ext) return { ...base, name: (ext.route.nav ?? 'data') as RouteName, slug: ext.params.slug ?? '', ext };
   if (path === '/' || path === '/home') return { ...base, name: 'home' };
   if (path === '/settings/appearance') return { ...base, name: 'appearance' };
+  const simple: Record<string, RouteName> = { '/setup': 'setup', '/signin': 'signin', '/signup': 'signup', '/pending': 'pending',
+    '/settings/password': 'password', '/settings/gogs': 'gogs', '/challenges': 'challenges' };
+  if (simple[path]) return { ...base, name: simple[path] };
   if ((m = path.match(/^\/tv\/([\w-]+)$/))) return { ...base, name: 'tv', slug: m[1] };
   if ((m = path.match(/^\/c\/([\w-]+)\/evals\/(\d+)$/))) return { ...base, name: 'eval', slug: m[1], n: +m[2] };
-  if ((m = path.match(/^\/c\/([\w-]+)\/(board|evals|control|data|groups|admin)$/)))
+  if ((m = path.match(/^\/c\/([\w-]+)$/))) return { ...base, name: 'challenge', slug: m[1] };
+  if ((m = path.match(/^\/c\/([\w-]+)\/model\/check$/))) return { ...base, name: 'check', slug: m[1] };
+  if ((m = path.match(/^\/c\/([\w-]+)\/(board|evals|control|data|groups|admin|model|kit|group)$/)))
     return { ...base, name: m[2] as RouteName, slug: m[1] };
   return { ...base, name: 'notfound' };
 }
@@ -40,7 +52,8 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
     router.route = parse(url);
     window.scrollTo(0, 0);
   };
-  navHook ? navHook(go) : go();
+  // redirects (replace) never animate: they are corrections, not page changes
+  navHook && !opts.replace ? navHook(go) : go();
 }
 
 addEventListener('popstate', () => {

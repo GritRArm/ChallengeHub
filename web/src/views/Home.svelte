@@ -28,7 +28,7 @@
   const store = new BoardStore(slugNow());
   let needs = $state<NeedsItem[] | null>(null);
   const timers = new Map<number, number>();
-  onMount(() => { void store.start(); api.needsYou().then((n) => (needs = n)); });
+  onMount(() => { void store.start(); if (session.me?.role === 'teacher') api.needsYou().then((n) => (needs = n)).catch(() => (needs = [])); });
   onDestroy(() => { store.stop(); timers.forEach((x) => clearTimeout(x)); });
 
   const b = $derived(store.board);
@@ -58,7 +58,7 @@
   <div class="kpis">
     <div class="kpi glass nx">
       <span class="k-label">{t('home.next_eval')}</span>
-      {#if ch}<div class="row" style="gap:14px"><Countdown nextAt={ch.next_eval_at} intervalMin={ch.interval_min} skew={store.skew} size={56} running label={false} />
+      {#if ch}<div class="row" style="gap:14px">{#if ch.next_eval_at}<Countdown nextAt={ch.next_eval_at} intervalMin={ch.interval_min} skew={store.skew} size={56} running label={false} />{/if}
         <div class="col" style="gap:0"><b class="num big">#{ch.current_eval?.number ?? ch.evals_total + 1}</b><span class="k-sub">{ch.current_eval ? t('home.running', { done: ch.current_eval.done, total: ch.current_eval.total }) : t('home.idle')}</span></div></div>
       {:else}<Skeleton w="140px" h="56px" r="28px" />{/if}
     </div>

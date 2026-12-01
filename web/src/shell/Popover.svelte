@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  let { trigger, children, align = 'end', label = '' }: { trigger: Snippet<[boolean]>; children: Snippet<[() => void]>; align?: 'start' | 'end'; label?: string } = $props();
+  let { trigger, children, align = 'end', label = '', onopen }: { trigger: Snippet<[boolean]>; children: Snippet<[() => void]>; align?: 'start' | 'end'; label?: string; onopen?: () => void } = $props();
   let open = $state(false);
   let root: HTMLDivElement;
   const close = () => (open = false);
@@ -14,7 +14,7 @@
 
 <svelte:window onclick={onDoc} onkeydown={(e) => e.key === 'Escape' && (open = false)} />
 <div class="pop" bind:this={root}>
-  <button class="trig" type="button" aria-haspopup="true" aria-expanded={open} aria-label={label || undefined} onclick={() => (open = !open)}>{@render trigger(open)}</button>
+  <button class="trig" type="button" aria-haspopup="true" aria-expanded={open} aria-label={label || undefined} onclick={() => { open = !open; if (open) onopen?.(); }}>{@render trigger(open)}</button>
   {#if open}
     <div class="menu glass glass-strong {align}" role="menu">{@render children(close)}</div>
   {/if}

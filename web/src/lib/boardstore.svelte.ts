@@ -3,6 +3,7 @@
  *  API data: api.board(slug) and api.onBoard(slug, callback).
  */
 import { api } from './api';
+import { real } from './api/client';
 import type { Board } from './api/types';
 
 /** Live board: initial fetch + subscription; tracks which eval just landed so cards can animate in once. */
@@ -15,7 +16,9 @@ export class BoardStore {
   private off: (() => void) | null = null;
   private freshTimer: number | undefined;
 
-  constructor(public slug: string) {}
+  private timer: number | undefined;
+  /** tvKey: the classroom screen has no login; it reads /api/tv/<slug>?k=<key> and refreshes itself every 10 s. */
+  constructor(public slug: string, private tvKey = '') {}
 
   private apply(b: Board, animate: boolean) {
     const prev = this.board;
@@ -28,10 +31,15 @@ export class BoardStore {
     }
     this.board = b;
   }
+  private load() { return this.tvKey ? real.tv(this.slug, this.tvKey) : api.board(this.slug); }
   async start() {
-    try { this.apply(await api.board(this.slug), false); } catch (e) { this.error = (e as Error).message; }
-    this.off = api.onBoard(this.slug, (b) => this.apply(b, true));
+    try { this.apply(await this.load(), false); } catch (e) { this.error = (e as Error).message; }
+    if (this.tvKey) {
+      this.timer = window.setInterval(() => { if (!document.hidden) void this.refresh(); }, 10_000);
+    } else {
+      this.off = api.onBoard(this.slug, (b) => this.apply(b, true));
+    }
   }
-  async refresh() { try { this.apply(await api.board(this.slug), true); } catch (e) { this.error = (e as Error).message; } }
-  stop() { this.off?.(); clearTimeout(this.freshTimer); }
+  async refresh() { try { this.apply(await this.load(), true); } catch (e) { this.error = (e as Error).message; } }
+  stop() { this.off?.(); clearTimeout(this.freshTimer); clearInterval(this.timer); }
 }

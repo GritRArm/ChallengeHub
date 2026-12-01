@@ -30,7 +30,7 @@ def state(request: Request):
         "signup_open": bool(db.get_setting("signup_open", True)),
         "site_name": db.get_setting("site_name", "Challenge Hub"),
         "timezone": request.app.state.site_tz,
-        "default_theme": db.get_setting("default_theme", "midnight-glass"),
+        "default_theme": db.get_setting("default_theme", "midnight"),
         "hidden_themes": db.get_setting("hidden_themes", []),
         "user": users.public(u, u) if u else None,
         "limited": bool(s and s["limited"]),

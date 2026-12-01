@@ -9,6 +9,7 @@
   import Num from '../lib/components/Num.svelte';
   import Skeleton from '../lib/components/Skeleton.svelte';
   import { api } from '../lib/api';
+  import { real } from '../lib/api/client';
   import type { MyEvals } from '../lib/api/types';
   import { t } from '../lib/i18n.svelte';
   import { link, navigate } from '../lib/router.svelte';
@@ -21,11 +22,13 @@
   let Chart = $state<typeof import('../lib/components/LineChart.svelte').default | null>(null);
   let filter = $state<'all' | 'counted' | 'failed' | 'top'>('all');
   let q = $state('');
+  let notes = $state<{ id: number; author: string; body: string; created_at: string }[]>([]);
 
   $effect(() => {
     api.myEvals(slug).then((d) => (data = d));
     import('../lib/components/LineChart.svelte').then((m) => (Chart = m.default));
   });
+  $effect(() => { if (!api.mock) real.comments(slug).then((r) => (notes = r.comments)).catch(() => {}); });
   $effect(() => { if (data) api.commits(slug).then((c) => (commits = c[data!.entrant.id] ?? [])); });
 
   const rows = $derived((data?.rows ?? []).filter((r) => {
@@ -68,6 +71,11 @@
     {/if}
   </div>
 
+  {#if notes.length}
+    <section class="glass notes"><h2><Icon name="message-square" size={16} />{t('evals.notes')}</h2>
+      {#each notes as n (n.id)}<div class="note"><b>{n.author}</b><span class="faint">{dayTime(n.created_at)}</span><p>{n.body}</p></div>{/each}</section>
+  {/if}
+
   <section class="glass chart">
     <div class="ch-h"><h2>{t('evals.chart')}</h2>
       <span class="lg"><i class="l" style:--c="var(--accent-3)"></i>{t('evals.after')}</span><span class="lg"><i class="l dash" style:--c="var(--t3)"></i>{t('evals.raw')}</span><span class="lg"><i class="l" style:--c="var(--top)"></i>{t('evals.window_mean')}</span><span class="lg"><i class="l dot" style:--c="var(--t3)"></i>{t('chart.commit')}</span>
@@ -105,6 +113,7 @@
 </div>
 
 <style>
+  .notes { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; } .notes h2 { display: flex; gap: 8px; align-items: center; } .note { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--s1); border: 1px solid var(--border); border-left: 3px solid var(--accent-3); } .note p { grid-column: 1 / -1; line-height: 1.45; overflow-wrap: anywhere; }
   .k-num small { font-size: 0.95rem; color: var(--t3); font-weight: 500; }
   .chart { padding: 14px 16px 10px; } .ch-h { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; } .ch-h h2 { margin-right: auto; }
   .lg { display: inline-flex; align-items: center; gap: 7px; font-size: 0.8rem; color: var(--t2); } .l { width: 20px; border-top: 2.5px solid var(--c); display: inline-block; } .l.dash { border-top-style: dashed; } .l.dot { border-top-style: dotted; }

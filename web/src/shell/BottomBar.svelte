@@ -8,7 +8,7 @@
   import Avatar from '../lib/components/Avatar.svelte';
   import { t } from '../lib/i18n.svelte';
   import { link, router, navigate } from '../lib/router.svelte';
-  import { session, ui, slugNow } from '../lib/session.svelte';
+  import { session, ui, slugNow, signOut } from '../lib/session.svelte';
 
   const slug = $derived(slugNow());
   const role = $derived(session.me?.role ?? 'student');
@@ -18,10 +18,15 @@
     { id: 'board', href: `/c/${slug}/board`, icon: 'trophy', on: name === 'board' },
     { id: 'evals', href: `/c/${slug}/evals`, icon: 'list-checks', on: name === 'evals' || name === 'eval' },
   ]);
+  const mode = $derived(session.challenges.find((c) => c.slug === slug)?.mode);
   const more = $derived([
+    ...(role === 'student' ? [{ id: 'model', href: `/c/${slug}/model`, icon: 'git-commit-horizontal' }, { id: 'kit', href: `/c/${slug}/kit`, icon: 'download' }] : []),
+    ...(role === 'student' && mode === 'group' ? [{ id: 'group', href: `/c/${slug}/group`, icon: 'users' }] : []),
     ...(role !== 'student' ? [{ id: 'data', href: `/c/${slug}/data`, icon: 'database' }] : []),
-    ...(role === 'teacher' ? [{ id: 'groups', href: `/c/${slug}/groups`, icon: 'users' }, { id: 'admin', href: `/c/${slug}/control`, icon: 'settings' }, { id: 'tv', href: `/tv/${slug}`, icon: 'monitor' }] : []),
+    ...(role === 'teacher' ? [{ id: 'groups', href: `/c/${slug}/groups`, icon: 'users' }, { id: 'admin', href: `/c/${slug}/control`, icon: 'settings' }] : []),
+    { id: 'challenges', href: '/challenges', icon: 'list-checks' },
     { id: 'appearance', href: '/settings/appearance', icon: 'palette' },
+    { id: 'account', href: '/settings/gogs', icon: 'user' },
   ]);
   function go(href: string) { ui.moreOpen = false; navigate(href); }
 </script>
@@ -39,9 +44,10 @@
 {#if ui.moreOpen}
   <div class="scrim" onclick={() => (ui.moreOpen = false)} role="presentation">
     <div class="sheet glass glass-strong" role="dialog" aria-label={t('nav.more')} onclick={(e) => e.stopPropagation()} onkeydown={() => {}} tabindex="-1">
-      <div class="who"><Avatar name={session.me?.nickname ?? '?'} size={40} /><div class="col" style="gap:0"><b>{session.me?.name}</b><span class="faint">{t(`role.${role}`)}</span></div></div>
+      <div class="who"><Avatar name={session.me?.nickname ?? '?'} size={40} src={session.me?.avatar} /><div class="col" style="gap:0"><b>{session.me?.name}</b><span class="faint">{t(`role.${role}`)}</span></div></div>
       <div class="grid">
         {#each more as m (m.id)}<button onclick={() => go(m.href)}><Icon name={m.icon} size={20} /><span>{t(`nav.${m.id}`)}</span></button>{/each}
+        <button onclick={() => { ui.moreOpen = false; void signOut(); }}><Icon name="log-out" size={20} /><span>{t('nav.sign_out')}</span></button>
       </div>
     </div>
   </div>
