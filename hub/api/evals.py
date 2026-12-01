@@ -75,9 +75,7 @@ def board_(request: Request):
     return ok(board.view(snap, request.state.user, ch))
 
 
-def _rank_in_eval(eval_id: int) -> dict[int, tuple[int, float]]:
-    rows = db.all("SELECT r.entrant_id, s.after FROM eval_results r JOIN eval_scores s ON s.result_id=r.id AND "
-                  "s.current=1 WHERE r.eval_id=? AND r.state IN ('ok','own_fail')", (eval_id,))
+def _rank_of(rows) -> dict[int, tuple[int, float]]:
     vals = sorted(((r["after"], r["entrant_id"]) for r in rows), key=lambda x: -x[0])
     out, prev, rank = {}, None, 0
     for i, (a, eid) in enumerate(vals):
@@ -86,6 +84,23 @@ def _rank_in_eval(eval_id: int) -> dict[int, tuple[int, float]]:
         prev = a
         out[eid] = (rank, vals[0][0] if vals else 0.0)
     return out
+
+
+def _rank_in_eval(eval_id: int) -> dict[int, tuple[int, float]]:
+    return _rank_of(db.all("SELECT r.entrant_id, s.after FROM eval_results r JOIN eval_scores s ON s.result_id=r.id AND "
+                           "s.current=1 WHERE r.eval_id=? AND r.state IN ('ok','own_fail')", (eval_id,)))
+
+
+def _ranks_in_evals(eval_ids: list[int]) -> dict[int, dict[int, tuple[int, float]]]:
+    """Same as _rank_in_eval for many evals in ONE query (the "my evals" page used one query per eval: 55 evals = 55 queries)."""
+    if not eval_ids:
+        return {}
+    marks = ",".join("?" * len(eval_ids))
+    by: dict[int, list] = {i: [] for i in eval_ids}
+    for r in db.all(f"SELECT r.eval_id, r.entrant_id, s.after FROM eval_results r JOIN eval_scores s ON s.result_id=r.id AND "
+                    f"s.current=1 WHERE r.eval_id IN ({marks}) AND r.state IN ('ok','own_fail')", tuple(eval_ids)):
+        by[r["eval_id"]].append(r)
+    return {i: _rank_of(rs) for i, rs in by.items()}
 
 
 @api(auth="user")
@@ -102,6 +117,7 @@ def mine(request: Request):
                   "WHERE r.entrant_id=? AND ev.state NOT IN ('deleted','superseded') ORDER BY ev.created_at DESC",
                   (e["id"],))
     out = []
+    ranks = _ranks_in_evals([r["eval_id"] for r in rows])
     for r in rows:
         ev = {"kind": r["kind"]}
         mode = access(u, ch, ev, e)
@@ -113,7 +129,7 @@ def mine(request: Request):
             item["p95_ms"] = round(r["p95_ms"] / 10) * 10 if r["p95_ms"] else None
             item["hidden"] = True
         else:
-            rk = _rank_in_eval(r["eval_id"]).get(e["id"])
+            rk = ranks.get(r["eval_id"], {}).get(e["id"])
             item.update(raw=r["raw"], after=r["after"], pillars=db.loads(r["pillars"], {}) if r["pillars"] else {},
                         p95_ms=r["p95_ms"], latency=r["latency_state"], rank=rk[0] if rk else None,
                         best=rk[1] if rk else None, message=r["message"])

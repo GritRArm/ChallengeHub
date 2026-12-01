@@ -18,13 +18,13 @@ const T: ExtRoute['roles'] = ['teacher'];
 const STAFF: ExtRoute['roles'] = ['teacher', 'validator'];
 
 const routes: ExtRoute[] = [
-  // Data (ground truth)
-  { path: '/c/:slug/data', component: lazy(() => import('./views/data/Images.svelte')), roles: T, nav: 'data' },
-  { path: '/c/:slug/data/upload', component: lazy(() => import('./views/data/Upload.svelte')), roles: T, nav: 'data' },
-  { path: '/c/:slug/data/import', component: lazy(() => import('./views/data/Import.svelte')), roles: T, nav: 'data' },
-  { path: '/c/:slug/data/label/:id', component: lazy(() => import('./views/data/Label.svelte')), roles: T, nav: 'data' },
-  { path: '/c/:slug/data/pools', component: lazy(() => import('./views/data/Pools.svelte')), roles: T, nav: 'data' },
-  { path: '/c/:slug/data/inbox', component: lazy(() => import('./views/data/Inbox.svelte')), roles: T, nav: 'data' },
+  // Data (ground truth): everything now lives in the image library (/images). Old addresses are redirected there.
+  { path: '/c/:slug/data', component: lazy(() => import('./views/library/Redirect.svelte')), roles: T, nav: 'data' },
+  { path: '/c/:slug/data/upload', component: lazy(() => import('./views/library/Redirect.svelte')), roles: T, nav: 'data' },
+  { path: '/c/:slug/data/import', component: lazy(() => import('./views/library/Redirect.svelte')), roles: T, nav: 'data' },
+  { path: '/c/:slug/data/label/:id', component: lazy(() => import('./views/library/Redirect.svelte')), roles: T, nav: 'data' },
+  { path: '/c/:slug/data/pools', component: lazy(() => import('./views/library/Redirect.svelte')), roles: T, nav: 'data' },
+  { path: '/c/:slug/data/inbox', component: lazy(() => import('./views/library/Redirect.svelte')), roles: T, nav: 'data' },
   { path: '/c/:slug/data/export', component: lazy(() => import('./views/data/Export.svelte')), roles: T, nav: 'data' },
   // Groups
   { path: '/c/:slug/groups', component: lazy(() => import('./views/teacher/Groups.svelte')), roles: T, nav: 'groups' },

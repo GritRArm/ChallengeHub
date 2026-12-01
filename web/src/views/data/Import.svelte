@@ -1,17 +1,16 @@
 <!--
   Import.svelte
-  Shows: YOLO zip import as one clear page of three steps: 1 choose the zip, 2 read the report and match class names, 3 commit with progress and a result list.
+  Shows: YOLO zip import as three steps (inside the library's Import dialog): 1 choose the zip, 2 read the report and match class names, 3 commit with progress and a result list.
   API data: POST /api/gt/imports?name=&challenge_id= (raw zip), GET /api/gt/imports/<id>, POST /api/gt/imports/<id>/commit {mapping}, DELETE /api/gt/imports/<id>.
 -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import Icon from '../../lib/components/Icon.svelte';
-  import SectionTabs from '../../lib/components/teacher/SectionTabs.svelte';
   import { link } from '../../lib/router.svelte';
   import { tt, bytes } from '../../lib/teacherTexts.svelte';
   import { tapi, rawUpload, challenge, errText, type Chal } from '../../lib/api/teacher';
 
-  let { slug }: { slug: string } = $props();
+  let { slug, onopen }: { slug: string; onopen?: () => void } = $props();
   let ch = $state<Chal | null>(null);
   let file = $state<File | null>(null);
   let pct = $state(0);
@@ -69,9 +68,7 @@
   const res = $derived(imp?.result ?? {});
 </script>
 
-<div class="page">
-  <SectionTabs area="data" {slug} active="import" />
-
+<div class="imp">
   <section class="t-card glass" class:off={false}>
     <header class="t-step" class:done={step > 1}><span class="n">{step > 1 ? '✓' : '1'}</span><h2>{tt('import.s1')}</h2></header>
     {#if step === 1}
@@ -166,11 +163,11 @@
           <details open>
             <summary>{tt('import.exif', { n: res.exif_oriented.length })}</summary>
             <p class="t-note">{tt('import.exif_hint')}</p>
-            <ul class="t-list">{#each res.exif_oriented.slice(0, 50) as x (x.image_id)}<li><span class="grow ellipsis">{x.name}</span><span class="chip">{tt('import.orient', { n: x.orientation })}</span><a class="btn sm" href="/c/{slug}/data/label/{x.image_id}" use:link>{tt('import.check')}</a></li>{/each}</ul>
+            <ul class="t-list">{#each res.exif_oriented.slice(0, 50) as x (x.image_id)}<li><span class="grow ellipsis">{x.name}</span><span class="chip">{tt('import.orient', { n: x.orientation })}</span><a class="btn sm" href="/images?label={x.image_id}" use:link>{tt('import.check')}</a></li>{/each}</ul>
           </details>
         {/if}
         {#if res.failed?.length}<div class="t-warn"><b>{tt('import.r.failed', { n: res.failed.length })}</b><ul class="w">{#each res.failed.slice(0, 20) as x (x.name)}<li class="t-mono">{x.name} · {tt(`errors.${x.code}`)}</li>{/each}</ul></div>{/if}
-        <div class="t-bar"><a class="btn primary t-link" href="/c/{slug}/data?status=review" use:link>{tt('import.open_review')}<Icon name="arrow-right" size={15} /></a></div>
+        <div class="t-bar"><button class="btn primary" onclick={() => onopen?.()}>{tt('import.open_review')}<Icon name="arrow-right" size={15} /></button></div>
       {:else}
         <p class="t-err">{imp.error || tt('errors.server')}</p>
       {/if}
@@ -179,6 +176,7 @@
 </div>
 
 <style>
+  .imp { display: flex; flex-direction: column; gap: 14px; }
   .w { margin: 6px 0 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 2px; }
   details > summary { cursor: pointer; color: var(--t2); } details[open] > summary { margin-bottom: 8px; }
   h3 { font-size: 0.95rem; }

@@ -115,9 +115,7 @@ def test_chat_post_and_poll_update(browser, demo):
     ctx_a, a, err_a = student(browser, demo, "minsu")
     ctx_b, b, err_b = student(browser, demo, "aiko")
     for p in (a, b):
-        p.goto(f"{demo.url}/c/{SLUG}/board")
-        p.evaluate("localStorage.setItem('chub.chatOpen','1')")
-        p.reload()
+        p.goto(f"{demo.url}/chat")
         p.wait_for_selector(".chat .composer textarea")
     text = f"hello from the test {int(time.time())}"
     a.fill(".chat textarea", text)
@@ -151,18 +149,15 @@ def test_prefs_persist_across_reload_and_devices(browser, demo):
     ctx.close()
 
 
-def test_chat_open_choice_is_remembered_in_account(browser, demo):
+def test_chat_is_a_full_page_with_a_tab_and_no_side_panel(browser, demo):
     ctx, page, errors = student(browser, demo, "omar")
     page.goto(f"{demo.url}/c/{SLUG}/board")
     page.wait_for_selector(".row .c")
-    assert page.locator(".chat").count() == 0                            # collapsed by default at 1280
-    page.click("button[aria-label='Chat']")
-    page.wait_for_selector(".chat")
-    page.wait_for_timeout(500)
-    page.evaluate("localStorage.clear()")
-    page.reload()
-    page.wait_for_selector(".chat")                                      # remembered by the account
-    assert demo.login("omar").get("/api/state").json()["user"]["prefs"]["chat_open"] is True
+    assert page.locator(".chat, .aside").count() == 0                    # no chat panel next to other pages, at any width
+    assert page.locator("header.hdr [aria-label='Chat'][aria-pressed]").count() == 0     # the old toggle button is gone
+    page.click("nav.tabs a.tab:has-text('Chat')")                        # the Chat tab opens the page
+    page.wait_for_selector(".chat .composer textarea")
+    assert page.url.endswith("/chat") and page.locator(".side.l .chan").count() >= 2
     assert errors == []
     ctx.close()
 

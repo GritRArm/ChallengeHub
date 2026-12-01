@@ -43,12 +43,6 @@ export function parse(url: URL): Route {
 
 export const router = $state<{ route: Route }>({ route: parse(new URL(location.href)) });
 
-let navHook: ((go: () => void) => void) | null = null;
-/** The shell registers a wrapper so route changes can use View Transitions when motion allows. */
-export function setNavHook(h: (go: () => void) => void) {
-  navHook = h;
-}
-
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   const url = new URL(to, location.href);
   const go = () => {
@@ -57,14 +51,12 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
     router.route = parse(url);
     window.scrollTo(0, 0);
   };
-  // redirects (replace) never animate: they are corrections, not page changes
-  navHook && !opts.replace ? navHook(go) : go();
+  // SPEED: a page change is applied at once, with no View Transition: that waited a frame to photograph the old page,
+  // ran a cross-fade and blocked clicks while it played, so every tab felt late (about 70 ms slower on the board).
+  go();
 }
 
-addEventListener('popstate', () => {
-  const go = () => (router.route = parse(new URL(location.href)));
-  navHook ? navHook(go) : go();
-});
+addEventListener('popstate', () => { router.route = parse(new URL(location.href)); });
 
 /** Svelte action for <a href>: intercept plain left-clicks and keep modified clicks native. */
 export function link(node: HTMLAnchorElement) {

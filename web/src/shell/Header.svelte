@@ -1,9 +1,10 @@
 <!--
   Header.svelte
-  Shows: top bar: logo, challenge switcher, role tabs (Home, Board, Evals, My model, Group, Data, Groups, Admin),
-         TV button, notifications bell with unread count, chat toggle, account menu.
+  Shows: top bar: logo, challenge switcher, role tabs (teacher: Home, Board, Chat, Images, [Groups], Control; student: Home, Board,
+         Evals, My model, Chat, [Group]; validator: Home, Board, Chat, Data), an unread badge on the Chat tab, TV button,
+         notifications bell with unread count, account menu. (The chat is a full page: there is no side panel any more.)
   API data: challenges and the signed-in user from lib/session; GET /api/notifications when the bell opens;
-         the unread count comes from the shared poll (lib/poll.svelte).
+         the unread counts come from the shared poll (lib/poll.svelte).
 -->
 <script lang="ts">
   import Icon from '../lib/components/Icon.svelte';
@@ -12,33 +13,29 @@
   import { api, isMock } from '../lib/api';
   import { t } from '../lib/i18n.svelte';
   import { link, router, navigate } from '../lib/router.svelte';
-  import { session, ui, setChatOpen, setSlug, slugNow, signOut } from '../lib/session.svelte';
-  import { pollBus } from '../lib/poll.svelte';
+  import { session, ui, setSlug, slugNow, signOut } from '../lib/session.svelte';
+  import { pollBus, chatUnreadTotal } from '../lib/poll.svelte';
   import { notifIcon, notifLink, notifText } from '../lib/notif';
+  import { optimistic } from '../lib/optimistic';
+  import { navTabs } from './tabs';
   import { ago } from '../lib/format';
 
   const slug = $derived(slugNow());
   const role = $derived(session.me?.role ?? 'student');
   const current = $derived(session.challenges.find((c) => c.slug === slug) ?? session.challenges[0]);
-  const tabs = $derived.by(() => {
-    const all = [
-      { id: 'home', href: '/', icon: 'house', roles: ['teacher', 'validator', 'student'], on: ['home'] },
-      { id: 'board', href: `/c/${slug}/board`, icon: 'trophy', roles: ['teacher', 'validator', 'student'], on: ['board'] },
-      { id: 'evals', href: `/c/${slug}/evals`, icon: 'list-checks', roles: ['student'], on: ['evals', 'eval'] },
-      { id: 'model', href: `/c/${slug}/model`, icon: 'git-commit-horizontal', roles: ['student'], on: ['model', 'check', 'kit'] },
-      ...(current?.mode === 'group' ? [{ id: 'group', href: `/c/${slug}/group`, icon: 'users', roles: ['student'], on: ['group'] }] : []),
-      { id: 'data', href: role === 'teacher' ? `/c/${slug}/data` : `/c/${slug}/validate`, icon: 'database', roles: ['teacher', 'validator'], on: ['data'] },
-      { id: 'groups', href: `/c/${slug}/groups`, icon: 'users', roles: ['teacher'], on: ['groups'] },
-      { id: 'admin', href: `/c/${slug}/control`, icon: 'settings', roles: ['teacher'], on: ['control', 'admin'] },
-    ];
-    return all.filter((x) => x.roles.includes(role));
-  });
+  /** The main tabs per role (also used by the phone bottom bar: see navTabs in BottomBar). */
+  const tabs = $derived(navTabs(role, slug, current?.mode === 'group'));
+  const chatBadge = $derived(isMock ? ui.chatUnread : chatUnreadTotal());
+  $effect(() => { if (isMock) void api.channels().then((l) => (ui.chatUnread = l.reduce((n, c) => n + c.unread, 0))).catch(() => {}); });
   const unread = $derived(pollBus.running ? pollBus.notifUnread : session.notifs.filter((n) => !n.read).length);
   let items = $state<typeof session.notifs>([]);
   async function openBell() {
     items = await api.notifications().catch(() => []);
     session.notifs = items;
-    if (items.some((n) => !n.read)) { void api.markNotifsRead().then(() => (pollBus.notifUnread = 0)).catch(() => {}); }
+    if (items.some((n) => !n.read)) {                 // instant: the badge clears now and comes back if the server refuses
+      const before = pollBus.notifUnread;
+      void optimistic({ apply: () => (pollBus.notifUnread = 0), undo: () => (pollBus.notifUnread = before), run: () => api.markNotifsRead() });
+    }
   }
   function pick(s: string, close: () => void) {
     setSlug(s); close();
@@ -78,7 +75,7 @@
   <nav class="tabs" aria-label={t('nav.main_aria')}>
     {#each tabs as tab (tab.id)}
       <a href={tab.href} use:link class="tab" class:on={tab.on.includes(router.route.name)} aria-current={tab.on.includes(router.route.name) ? 'page' : undefined}>
-        <Icon name={tab.icon} size={16} />{t(`nav.${tab.id}`)}
+        <Icon name={tab.icon} size={16} />{t(`nav.${tab.id}`)}{#if tab.id === 'chat' && chatBadge}<b class="tbadge" aria-label={t('nav.chat_unread', { n: chatBadge })} data-testid="chat-badge">{chatBadge > 99 ? '99+' : chatBadge}</b>{/if}
       </a>
     {/each}
   </nav>
@@ -104,13 +101,6 @@
     {/snippet}
   </Popover>
 
-  {#if !ui.phone}
-    <button class="icon-btn" onclick={() => setChatOpen(!ui.chatOpen)} aria-pressed={ui.chatOpen} aria-label={t('chat.toggle')} data-tip={t('chat.toggle')}>
-      <Icon name={ui.chatOpen ? 'panel-right-close' : 'message-square'} />
-      {#if !ui.chatOpen && ui.chatUnread}<span class="badge-dot">{ui.chatUnread}</span>{/if}
-    </button>
-  {/if}
-
   <Popover label={t('nav.account')}>
     {#snippet trigger()}<span class="avbtn"><Avatar name={session.me?.nickname ?? '?'} size={32} src={session.me?.avatar} /></span>{/snippet}
     {#snippet children(close)}
@@ -121,6 +111,7 @@
       <a class="mi" href="/settings/gogs" use:link onclick={close}><Icon name="user" size={16} />{t('nav.account')}</a>
       <a class="mi" href="/settings/appearance" use:link onclick={close}><Icon name="palette" size={16} />{t('nav.appearance')}</a>
       <a class="mi" href="/challenges" use:link onclick={close}><Icon name="list-checks" size={16} />{t('nav.all_challenges')}</a>
+      {#if role === 'teacher'}<a class="mi" href="/c/{slug}/admin" use:link onclick={close}><Icon name="shield" size={16} />{t('nav.admin')}</a>{/if}
       <button class="mi" onclick={() => { close(); void signOut(); }}><Icon name="log-out" size={16} />{t('nav.sign_out')}</button>
     {/snippet}
   </Popover>
@@ -140,6 +131,7 @@
   .tab:hover { color: var(--t1); background: var(--accent-1); text-decoration: none; }
   .tab.on { color: var(--t1); background: var(--s2); box-shadow: 0 0 0 1px var(--border-strong); }
   .tab.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -11px; height: 2px; border-radius: 2px; background: var(--accent-3); }
+  .tbadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-3); color: var(--accent-ink); font: 700 0.69rem/18px var(--font-numbers); text-align: center; box-sizing: border-box; }
   .menu-title { padding: 8px 10px 4px; font-size: 0.72rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--t3); }
   .mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: var(--radius-sm); color: var(--t1); font-size: 0.92rem; }
   .mi:hover, .mi:focus-visible { background: var(--accent-1); text-decoration: none; }

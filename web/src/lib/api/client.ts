@@ -10,7 +10,7 @@ import { checkVersion } from '../version';
 import { t } from '../i18n.svelte';
 import { pollBus, subscribe as onPoll } from '../poll.svelte';
 import type {
-  Api, AppState, Board, BoardRow, Card, Channel, ChatMute, ChallengeFull, ChallengeLite, ControlState, DiffItem, EvalDetail, Latency, Me,
+  Api, AppState, Board, BoardRow, Card, Channel, ChatMember, ChatMute, ChatPhoto, SearchHit, ChallengeFull, ChallengeLite, ControlState, PoolSizes, LibFolder, AutoSplit, DiffItem, EvalDetail, Latency, Me,
   Message, MsgHistory, MyEvalRow, MyEvals, NeedsItem, Notif, Outcome, Prefs, Role,
 } from './types';
 
@@ -49,6 +49,7 @@ async function raw(method: string, path: string, body?: unknown, init: RequestIn
 
 async function call<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   const res = await raw(method, path, body, init);
+  if (method !== 'GET') forget('', ['board:']);                           // a change: drop short-lived reads (the board has its own live updates)
   if (res.status === 304) return undefined as T;
   if (!res.ok) {
     let j: Record<string, unknown> = {};
@@ -62,6 +63,34 @@ async function call<T>(method: string, path: string, body?: unknown, init: Reque
 }
 const get = <T>(p: string) => call<T>('GET', p);
 const post = <T>(p: string, b?: unknown) => call<T>('POST', p, b ?? {});
+
+/* ------------------------------------------------------------------ SPEED: cache layer (board and speed work, 2026-12)
+ * One small memo for reads: a recent answer is returned at once, a request already in flight is shared (no double
+ * fetch), and screens can `peek` the last answer to draw immediately while a fresh one loads (cache-first).
+ * Every write (POST/PATCH/DELETE) forgets the short-lived entries, so nobody sees an old answer after a change. */
+interface Slot { at: number; data?: unknown; p?: Promise<unknown> }
+const memoMap = new Map<string, Slot>();
+export function memo<T>(key: string, ttl: number, load: () => Promise<T>, fresh = false): Promise<T> {
+  const s = memoMap.get(key);
+  if (s?.p && (!fresh || Date.now() - s.at < 150)) return s.p as Promise<T>;       // share the request already on its way
+  if (!fresh && s && s.data !== undefined && Date.now() - s.at < ttl) return Promise.resolve(s.data as T);
+  const slot: Slot = { at: Date.now(), data: s?.data };
+  const p = load().then((d) => { slot.data = d; slot.at = Date.now(); slot.p = undefined; return d; }, (e) => { if (memoMap.get(key) === slot) { if (slot.data === undefined) memoMap.delete(key); else slot.p = undefined; } throw e; });
+  slot.p = p;
+  memoMap.set(key, slot);
+  return p;
+}
+/** The last answer for this key, even when it is old; undefined when there is none. */
+export const peek = <T>(key: string): T | undefined => memoMap.get(key)?.data as T | undefined;
+/** Forget cached answers whose key starts with the prefix (all of them when empty), except those listed. */
+export function forget(prefix = '', keep: string[] = []) { for (const k of [...memoMap.keys()]) if (k.startsWith(prefix) && !keep.some((x) => k.startsWith(x))) memoMap.delete(k); }
+/** First-load answers asked for in parallel at start (see preboot): the shell takes each one once instead of asking again. */
+const preload = new Map<string, Promise<unknown>>();
+function takePreload<T>(key: string, fallback: () => Promise<T>): Promise<T> {
+  const p = preload.get(key);
+  preload.delete(key);
+  return p ? (p as Promise<T>).catch(fallback) : fallback();
+}
 
 /* ------------------------------------------------------------------ small shared helpers */
 const LAT: Record<string, Latency> = { pass: 'pass', '1': '1', '2': '2', '3': '3', bad_output: 'bad_output', not_measured: 'not_measured', fail: '1' };
@@ -90,7 +119,7 @@ function toState(s: any): AppState { // eslint-disable-line @typescript-eslint/n
 }
 
 /* ------------------------------------------------------------------ board */
-let boardCache: { slug: string; at: number; data: Board } | null = null;
+const boardSig = new Map<string, string>();
 
 function adaptBoard(r: any): Board { // eslint-disable-line @typescript-eslint/no-explicit-any
   const ch = r.challenge;
@@ -113,12 +142,19 @@ function adaptBoard(r: any): Board { // eslint-disable-line @typescript-eslint/n
   };
 }
 
-async function fetchBoard(slug: string, fresh = false): Promise<Board> {
-  if (!fresh && boardCache && boardCache.slug === slug && Date.now() - boardCache.at < 2500) return boardCache.data;
-  const data = adaptBoard(await get(`/api/challenges/${slug}/board`));
-  boardCache = { slug, at: Date.now(), data };
-  return data;
+function fetchBoard(slug: string, fresh = false): Promise<Board> {
+  return memo<Board>(`board:${slug}`, 2500, async () => {
+    const r = await get<any>(`/api/challenges/${slug}/board`); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const sig = JSON.stringify(r);
+    const old = peek<Board>(`board:${slug}`);
+    if (old && boardSig.get(slug) === sig) return old;                    // nothing changed: the same object, so the screen does not redraw
+    boardSig.set(slug, sig);
+    if (old) { forget(`mine:${slug}`); forget(`eval:${slug}:`); }          // a newer snapshot: my evals and eval pages may have new numbers
+    return adaptBoard(r);
+  }, fresh);
 }
+/** The last board we have for this challenge (cache-first: draw it now, ask for the fresh one right after). */
+export const peekBoard = (slug: string) => peek<Board>(`board:${slug}`);
 
 /* ------------------------------------------------------------------ evals */
 function toEvalRow(e: any, card: Card | undefined): MyEvalRow { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -137,7 +173,8 @@ function evalsLeft(c: { state: string; next_eval_at: string | null; end_at: stri
   return span < 0 ? 0 : Math.floor(span / (c.interval_min * 60_000)) + 1;
 }
 
-async function myEvals(slug: string): Promise<MyEvals> {
+const myEvals = (slug: string): Promise<MyEvals> => memo(`mine:${slug}`, 15_000, () => loadMyEvals(slug));
+async function loadMyEvals(slug: string): Promise<MyEvals> {
   const [r, b] = await Promise.all([get<any>(`/api/challenges/${slug}/evals/mine`), fetchBoard(slug)]); // eslint-disable-line @typescript-eslint/no-explicit-any
   const row = b.rows.find((x) => x.mine);
   const rows = (r.evals as any[]).filter((e) => e.kind === 'live').map((e) => toEvalRow(e, row?.cards[e.number])); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -155,7 +192,9 @@ async function myEvals(slug: string): Promise<MyEvals> {
   };
 }
 
-async function evalDetail(slug: string, n: number, entrant?: number, kind: 'live' | 'final' = 'live'): Promise<EvalDetail> {
+const evalDetail = (slug: string, n: number, entrant?: number, kind: 'live' | 'final' = 'live'): Promise<EvalDetail> =>
+  memo(`eval:${slug}:${kind}:${n}:${entrant ?? 0}`, 20_000, () => loadEvalDetail(slug, n, entrant, kind));
+async function loadEvalDetail(slug: string, n: number, entrant?: number, kind: 'live' | 'final' = 'live'): Promise<EvalDetail> {
   const q = entrant ? `?entrant=${entrant}` : '';
   const [d, full, b] = await Promise.all([get<any>(`/api/challenges/${slug}/evals/${kind}/${n}${q}`), challengeFull(slug), fetchBoard(slug)]); // eslint-disable-line @typescript-eslint/no-explicit-any
   const row = b.rows.find((x) => (entrant ? x.entrant.id === entrant : x.mine));
@@ -219,15 +258,17 @@ function toMessage(m: any, users: Record<string, any>, channel: string): Message
     id: m.id, channel,
     author: { id: m.author_id ?? 0, name: u?.nickname ?? t('chat.system_author'), role: (u?.role ?? 'teacher') as Role, avatar: u?.avatar ?? null },
     at: m.created_at, text: m.body ?? '',
-    reply_to: rt ? { id: rt.id, author: users[String(rt.author_id)]?.nickname ?? '', text: rt.deleted ? '' : rt.snippet } : null,
+    reply_to: rt ? { id: rt.id, author: users[String(rt.author_id)]?.nickname ?? '', text: rt.deleted ? '' : rt.snippet, deleted: !!rt.deleted } : null,
+    photos: m.attachments ?? [],
     reactions: Object.fromEntries(Object.entries(m.reactions ?? {}).map(([k, v]: [string, any]) => [k, { n: v.n, me: !!v.mine }])), // eslint-disable-line @typescript-eslint/no-explicit-any
-    system: m.system ?? null, mentions_me: !!m.mentions_me, deleted: !!m.deleted, edited: !!m.edited_at, pinned: !!m.pinned,
+    // the server names the text `key` ("challenge.paused", "text"); the chat screens read it as `kind`
+    system: m.system ? { kind: String(m.system.kind ?? m.system.key ?? ''), params: m.system.params ?? {} } : null, mentions_me: !!m.mentions_me, deleted: !!m.deleted, edited: !!m.edited_at, pinned: !!m.pinned,
   };
 }
 export { toMessage };
 
 function toChannel(c: any): Channel { // eslint-disable-line @typescript-eslint/no-explicit-any
-  return { id: String(c.id), name: c.name, topic: '', unread: c.unread ?? 0, mentions: c.mentions ?? 0, kind: c.kind, can_post: !!c.can_post, locked: !!c.locked, slow_mode_s: c.slow_mode_s,
+  return { id: String(c.id), name: c.name, topic: '', challenge: c.challenge ?? null, unread: c.unread ?? 0, mentions: c.mentions ?? 0, kind: c.kind, can_post: !!c.can_post, locked: !!c.locked, slow_mode_s: c.slow_mode_s,
     muted: !!c.muted, frozen: !!c.frozen, pinned_count: c.pinned_count ?? 0 };
 }
 
@@ -253,6 +294,45 @@ export const chatMod = {
   mute: (channel: string, userId: number, duration: string, scope: 'channel' | 'global' = 'channel', reason = '') =>
     post<{ until?: string | null; lifted?: number }>(`/api/channels/${channel}/mute`, { user_id: userId, duration, scope, reason }),
   mutes: async (channel: string) => (await get<{ mutes: ChatMute[] }>(`/api/channels/${channel}/mutes`)).mutes,
+};
+
+/* ------------------------------------------------------------------ CHAT PAGE (redesign 2026-12: photos, edit, delete, people, older pages)
+ * Used by views/chat/*. Real server only: in the preview (mock) layer views/chat/state.svelte.ts uses api.messages and searches those. */
+export const chatX = {
+  /** One photo as the raw request body (like the avatar upload). It waits in the composer until the message is sent. */
+  async uploadPhoto(channel: string, file: Blob): Promise<ChatPhoto> {
+    return (await call<{ attachment: ChatPhoto }>('POST', `/api/channels/${channel}/attachments`, file)).attachment;
+  },
+  async edit(channel: string, id: number, text: string): Promise<Message> {
+    const r = await call<any>('PATCH', `/api/messages/${id}`, { body: text }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return toMessage(r.message, r.users, channel);
+  },
+  /** Author: tombstone. Teacher: "removed by teacher", the original stays in the audit (H-10). */
+  async remove(channel: string, id: number, reason = ''): Promise<Message> {
+    const r = await call<any>('DELETE', `/api/messages/${id}`, reason ? { reason } : undefined); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return toMessage(r.message, r.users, channel);
+  },
+  members: async (channel: string) => (await get<{ members: ChatMember[] }>(`/api/channels/${channel}/members`)).members,
+  /** Older page (50 messages before `beforeId`), oldest first, and whether more exist. */
+  async older(channel: string, beforeId: number): Promise<{ messages: Message[]; more: boolean }> {
+    const r = await get<any>(`/api/channels/${channel}/messages?before=${beforeId}`); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return { messages: (r.messages as any[]).map((m) => toMessage(m, r.users, channel)), more: !!r.has_before }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
+  /** Message search (H-34): newest first, 25 per page; `before` = id of the last hit of the page before. */
+  async search(p: { q: string; channel?: string; from?: number; photo?: boolean; before?: number }): Promise<{ hits: SearchHit[]; more: boolean }> {
+    const qs = new URLSearchParams({ q: p.q });
+    if (p.channel) qs.set('channel', p.channel);
+    if (p.from) qs.set('from', String(p.from));
+    if (p.photo) qs.set('has', 'photo');
+    if (p.before) qs.set('before', String(p.before));
+    const r = await get<any>(`/api/chat/search?${qs}`); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return { hits: (r.results as any[]).map((m) => ({ m: toMessage(m, r.users, String(m.channel_id)), channelId: String(m.channel_id), channelName: m.channel_name ?? '' })), more: !!r.more }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
+  /** The latest page with the "more before" flag (the plain api.messages() drops the flag). */
+  async latest(channel: string): Promise<{ messages: Message[]; more: boolean }> {
+    const r = await get<any>(`/api/channels/${channel}/messages`); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return { messages: (r.messages as any[]).map((m) => toMessage(m, r.users, channel)), more: !!r.has_before }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
 };
 
 /* ------------------------------------------------------------------ teacher home */
@@ -285,14 +365,14 @@ let lastHome: any = null; // eslint-disable-line @typescript-eslint/no-explicit-
 /* ------------------------------------------------------------------ the Api used by the existing screens */
 export const client: Api = {
   mock: false,
-  state: async () => toState(await get('/api/state')),
+  state: async () => toState(await takePreload('state', () => get('/api/state'))),
   async me() {
     const s = await get<any>('/api/state'); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!s.user) throw new ApiError('signed_out', 401);
     return toMe(s.user);
   },
   async challenges(): Promise<ChallengeLite[]> {
-    const r = await get<{ challenges: ChallengeLite[] }>('/api/challenges');
+    const r = await takePreload('challenges', () => get<{ challenges: ChallengeLite[] }>('/api/challenges'));
     return r.challenges.map((c) => ({ slug: c.slug, title: c.title, state: c.state, mode: c.mode }));
   },
   board: (slug) => fetchBoard(slug, true),
@@ -342,18 +422,18 @@ export const client: Api = {
     const r = await get<any>(`/api/channels/${channel}/messages`); // eslint-disable-line @typescript-eslint/no-explicit-any
     return (r.messages as any[]).map((m) => toMessage(m, r.users, channel)); // eslint-disable-line @typescript-eslint/no-explicit-any
   },
-  async send(channel, text, replyTo) {
-    const r = await post<any>(`/api/channels/${channel}/messages`, { body: text, reply_to: replyTo ?? null, client_msg_id: crypto.randomUUID() }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  async send(channel, text, replyTo, photos) {
+    const r = await post<any>(`/api/channels/${channel}/messages`, { body: text, reply_to: replyTo ?? null, client_msg_id: crypto.randomUUID(), ...(photos?.length ? { attachments: photos } : {}) }); // eslint-disable-line @typescript-eslint/no-explicit-any
     return toMessage(r.message, r.users, channel);
   },
   async react(id, kind) { await post(`/api/messages/${id}/reactions`, { kind }); },
   async markRead(channel, lastId) { await post(`/api/channels/${channel}/read`, lastId ? { last_read_id: lastId } : {}); },
   async notifications() {
-    const r = await get<{ notifications: any[] }>('/api/notifications?limit=30'); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const r = await takePreload('notifications', () => get<{ notifications: any[] }>('/api/notifications?limit=30')); // eslint-disable-line @typescript-eslint/no-explicit-any
     return r.notifications.map((n): Notif => ({ id: n.id, kind: n.kind, payload: n.payload ?? {}, at: n.created_at, read: !!n.read }));
   },
   async markNotifsRead(ids) { await post('/api/notifications/read', ids ? { ids } : { all: true }); },
-  async needsYou() { lastHome = await get('/api/home'); return needsFrom(lastHome); },
+  async needsYou() { lastHome = await memo('home', 6000, () => get<any>('/api/home')); return needsFrom(lastHome); }, // eslint-disable-line @typescript-eslint/no-explicit-any
   async resolveNeeds(id, action) {
     if (action === 'approve_signups') {
       for (const s of lastHome?.signups ?? []) await post(`/api/users/${s.id}/approve`, {});
@@ -382,7 +462,22 @@ export const client: Api = {
 };
 
 /* ------------------------------------------------------------------ endpoints used by the student screens */
-export { challengeFull, fetchBoard, evalDetail as evalDetailFor };
+export { challengeFull, fetchBoard, evalDetail as evalDetailFor, myEvals };
+
+/** Ask for state, challenges and notifications at the same time, before the app is even mounted (no waterfall).
+ *  Answers for a signed-out visitor are errors; they are thrown away and the shell asks again only if it needs them. */
+export function preboot() {
+  if (new URLSearchParams(location.search).get('mock') === '1' || (window as unknown as { CHUB_MOCK?: boolean }).CHUB_MOCK) return;
+  if (location.pathname.startsWith('/tv/')) return;                           // the classroom screen has no account
+  const quiet = <T>(p: Promise<T>) => { p.catch(() => {}); return p; };
+  const st = quiet(get<any>('/api/state')); // eslint-disable-line @typescript-eslint/no-explicit-any
+  preload.set('state', st);
+  // only for a full session: signed out (or a pending sign-up) these would answer 401/403 and fill the console.
+  // A rejected preload makes the shell ask again itself (takePreload), so nothing is lost.
+  const full = st.then((s) => { if (!s?.user || s.limited) throw new ApiError('signed_out', 401); });
+  preload.set('challenges', quiet(full.then(() => get('/api/challenges'))));
+  preload.set('notifications', quiet(full.then(() => get('/api/notifications?limit=30'))));
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const real = {
@@ -436,5 +531,18 @@ export const real = {
   /** Classmates a student may invite: id + nickname. The hub has no such list for students yet (GET .../classmates), so this is empty then. */
   classmates: (slug: string) => get<{ students: { id: number; nickname: string }[] }>(`/api/challenges/${slug}/classmates`).then((r) => r.students).catch(() => [] as { id: number; nickname: string }[]),
   comments: (slug: string) => get<{ comments: any[] }>(`/api/challenges/${slug}/comments`),
+  // ---- control panel + new-challenge wizard (part: control) ----
+  poolSizes: (challengeId: number, n?: number) => get<PoolSizes>(`/api/gt/pools/${challengeId}${n ? `?n=${n}` : ''}`),
+  /** Auto-split reviewed images into sample / live / final (L-36…L-41). */
+  autoSplit: (slug: string, imageIds: number[], sample = 10, finalFraction = 0.33) =>
+    post<AutoSplit>(`/api/challenges/${slug}/pools/auto-split`, { image_ids: imageIds, sample, final_fraction: finalFraction }),
+  libFolders: () => get<{ folders: LibFolder[] }>('/api/library/folders').then((r) => r.folders),
+  /** Ids of the reviewed images of one folder, and how many images it holds in all. */
+  async libFolderReviewed(folder: string) {
+    const f = encodeURIComponent(folder);
+    const [ids, page] = await Promise.all([get<{ ids: number[] }>(`/api/library/ids?folder=${f}&status=reviewed`),
+      get<{ total: number; counts: Record<string, number> }>(`/api/library/images?folder=${f}&limit=1`)]);
+    return { ids: ids.ids, all: page.counts?.all ?? ids.ids.length };
+  },
   async tv(slug: string, key: string): Promise<Board> { return adaptBoard(await get(`/api/tv/${slug}?k=${encodeURIComponent(key)}`)); },
 };

@@ -101,6 +101,11 @@ import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs';
 import BadgeCheck from 'lucide/dist/esm/icons/badge-check.mjs';
 import Pin from 'lucide/dist/esm/icons/pin.mjs';
 import PinOff from 'lucide/dist/esm/icons/pin-off.mjs';
+// chat page (redesign 2026-12)
+import Megaphone from 'lucide/dist/esm/icons/megaphone.mjs';
+import Pencil from 'lucide/dist/esm/icons/pencil.mjs';
+import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs';
+import Menu from 'lucide/dist/esm/icons/menu.mjs';
 
 export type IconNode = [string, Record<string, string | number>][];
 export const icons: Record<string, IconNode> = {
@@ -206,6 +211,10 @@ export const icons: Record<string, IconNode> = {
   'badge-check': BadgeCheck as IconNode,
   'pin': Pin as IconNode,
   'pin-off': PinOff as IconNode,
+  'megaphone': Megaphone as IconNode,
+  'pencil': Pencil as IconNode,
+  'image-plus': ImagePlus as IconNode,
+  'menu': Menu as IconNode,
   // aliases used in code
   'home': House as IconNode,
   'smile': FaceSlightlySmiling as IconNode,

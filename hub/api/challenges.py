@@ -179,6 +179,19 @@ def announce(request: Request):
     return ok({"message_id": msg["id"]})
 
 
+@api(auth="teacher")
+def pools_auto_split(request: Request):
+    """POST /api/challenges/<slug>/pools/auto-split {image_ids, sample?, final_fraction?} — L-36…L-41.
+    Puts reviewed images into sample / live / final (sample 10, final ≈ 1/3, rest live) keeping near-duplicate
+    clusters together. Returns the counts and the skipped images with reasons."""
+    ch = load(request)
+    data = fields(body(request), ("image_ids", "sample", "final_fraction"), ("image_ids",))
+    from .. import pools_auto
+    res = pools_auto.auto_split(ch["id"], data["image_ids"], request.state.user,
+                                sample=data.get("sample", 10), final_fraction=data.get("final_fraction", 0.33))
+    return ok(res)
+
+
 routes = [
     Route("/api/challenges", list_, methods=["GET"]),
     Route("/api/challenges", create, methods=["POST"]),
@@ -187,5 +200,6 @@ routes = [
     Route("/api/challenges/{slug}/open-check", open_check, methods=["GET"]),
     Route("/api/challenges/{slug}/announcement-draft", announcement_draft, methods=["GET"]),
     Route("/api/challenges/{slug}/announce", announce, methods=["POST"]),
+    Route("/api/challenges/{slug}/pools/auto-split", pools_auto_split, methods=["POST"]),
 ] + [Route(f"/api/challenges/{{slug}}/{a}", _action(a), methods=["POST"])
      for a in ("open", "pause", "resume", "stop", "draft", "reopen", "finalize", "archive")]

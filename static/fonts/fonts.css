@@ -15,3 +15,7 @@
 @font-face{font-family:"Nunito";src:url("/static/fonts/nunito.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url("/static/fonts/jetbrains-mono.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:"Newsreader";src:url("/static/fonts/newsreader.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+/* Colour emoji for the chat (messages, reactions, emoji picker): Noto Color Emoji, SIL OFL 1.1 (see LICENSES.md).
+   The unicode-range makes the browser fetch this 10 MB file only when an emoji is on the page, and use it only for emoji
+   characters (plus the joiners that glue emoji sequences). Chat screens list it after the theme font, so letters never use it. */
+@font-face{font-family:"Noto Color Emoji";src:url("/static/fonts/NotoColorEmoji.ttf") format("truetype");font-style:normal;font-weight:400;font-display:swap;unicode-range:U+00A9,U+00AE,U+203C,U+2049,U+2122,U+2139,U+2194-21AA,U+231A-23FF,U+24C2,U+25AA-25FE,U+2600-27BF,U+2934-2935,U+2B05-2B55,U+3030,U+303D,U+3297,U+3299,U+1F000-1FAFF,U+200D,U+20E3,U+FE0F,U+E0020-E007F}

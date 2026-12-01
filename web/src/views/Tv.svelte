@@ -42,7 +42,7 @@
   function measure() {
     if (!area) return;
     perPage = Math.max(3, Math.floor(area.clientHeight / 122));
-    cardLimit = Math.max(3, Math.min(9, Math.floor((area.clientWidth - 640) / 160)));
+    cardLimit = Math.max(3, Math.min(9, Math.floor((area.clientWidth - 660) / 226)));   // 214 px card + 12 px gap
   }
   onMount(() => {
     void store.start(); measure();

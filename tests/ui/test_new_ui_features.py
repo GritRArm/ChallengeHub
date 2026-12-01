@@ -1,5 +1,5 @@
 """Browser tests for four screens that had a server endpoint but no UI: chat moderation (H-09 H-10 H-12 H-25), group avatar
-(GR-09), model pre-label (D-41 D-42) and unlink Gogs (G-05); plus keyboard drawing in the labeling tool (O-53).
+(GR-09), model pre-label (D-41 D-42) and unlink Gogs (G-05); (keyboard drawing in the labeling window, O-53, is tested in tests/ui/test_library.py).
 
 A real hub (tests/ui/seed_demo.py) serves a TEMP build of web/ (vite build into a temp folder; static/app is never touched).
 Every click is asserted through the API as well, and every page must have 0 page errors.
@@ -68,14 +68,15 @@ class Page:
 
     def __init__(self, browser, demo, who: str, width=1280, height=860, chat=False):
         self.ctx = browser.new_context(viewport={"width": width, "height": height})
-        self.ctx.add_init_script("try { localStorage.setItem('chub.slug', 'fruit-2026'); %s } catch (e) {}"
-                                 % ("localStorage.setItem('chub.chatOpen','1');" if chat else ""))
+        self.ctx.add_init_script("try { localStorage.setItem('chub.slug', 'fruit-2026'); } catch (e) {}")
         self.page = self.ctx.new_page()
         self.errors: list[str] = []
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" and not m.text.startswith(ALLOWED_NOISE) else None)
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         user, pw = seed_demo.TEACHER if who == "teacher" else (who, PW)
         ui_login(self.page, demo.url, user, pw)
+        if chat:                                                  # the chat is its own page now (no side panel any more)
+            self.page.goto(f"{demo.url}/chat")
         self.demo = demo
 
     def close(self):
@@ -84,7 +85,7 @@ class Page:
 
 
 def chat_channel(demo, client) -> dict:
-    """The channel the chat panel opens first (same rule as ChatPanel.load)."""
+    """The channel the chat page opens first (same rule as ChatState.init)."""
     chans = client.get("/api/channels").json()["channels"]
     return next((c for c in chans if c["kind"] == "challenge"), None) or next(c for c in chans if c["kind"] == "general")
 
@@ -242,8 +243,8 @@ def test_chat_moderation_menu_fits_a_phone(browser, site):
     demo = site
     tp = Page(browser, demo, "teacher", width=390, height=844)
     p = tp.page
-    p.click("nav.bar button:has-text('Chat')")
-    p.wait_for_selector(".chat.sheet .composer textarea")
+    p.click("nav.bar a:has-text('Chat')")
+    p.wait_for_selector(".chat .composer textarea")
     p.locator("[data-testid=chat-mod]").click()
     p.wait_for_selector(".chat .sl")
     assert hscroll(p)[0] <= hscroll(p)[1]
@@ -355,7 +356,10 @@ def test_prelabel_failure_shows_category_and_retry_then_saves_v0_model(browser, 
     prelabel_world["state"]["mode"] = "crash"
     tp = Page(browser, demo, "teacher")
     p = tp.page
-    p.goto(f"{demo.url}/c/{SLUG}/data/label/{iid}")
+    p.goto(f"{demo.url}/images?f=c:{SLUG}&label={iid}")                         # the labeling window; its side panel holds the pre-label button
+    p.wait_for_selector(".lm canvas.fg")
+    p.wait_for_selector(".lm .ph", state="detached")
+    p.keyboard.press("i")
     p.wait_for_selector("button:has-text('Pre-label with a model')")
     p.click("button:has-text('Pre-label with a model')")
     p.wait_for_selector(".pre .t-err", timeout=30000)
@@ -364,14 +368,14 @@ def test_prelabel_failure_shows_category_and_retry_then_saves_v0_model(browser, 
     # the problem is gone: Retry runs a new job and writes version 0 'model'
     prelabel_world["state"]["mode"] = "ok"
     p.click(".pre button:has-text('Retry')")
-    p.wait_for_selector(".top .chip:has-text('Model pre-label')", timeout=30000)
+    p.wait_for_selector(".lm .top .chip:has-text('Model pre-label')", timeout=30000)
     head = t.get(f"/api/gt/images/{iid}/labels").json()["head"]
     assert head["version"] == 0 and head["author_kind"] == "model" and head["status"] != "reviewed" and len(head["boxes"]) == 1
     assert "Nothing counts until you save" in p.inner_text(".t-info")                                            # D-42 stated
     assert p.locator("button:has-text('Pre-label with a model')").is_disabled()                                  # only for unlabeled images
     # a person saves: a human version 1 that can be reviewed; the pre-label itself was never reviewed
-    p.click("button:has-text('Save')")
-    p.wait_for_selector("text=Saved")
+    p.get_by_role("button", name="Save", exact=True).click()
+    p.wait_for_selector(".toast:has-text('Saved')")
     head = t.get(f"/api/gt/images/{iid}/labels").json()
     assert head["head"]["version"] == 1 and head["head"]["author_kind"] != "model"
     assert head["reviewed"] is None
@@ -415,35 +419,4 @@ def test_teacher_unlinks_gogs_with_password_reentry(browser, site):
     assert u["gogs_state"] == "unlinked" and not u.get("gogs_user")
     row.locator("button[aria-haspopup]").click()
     assert row.locator(".mi:has-text('Unlink Gogs')").count() == 0               # nothing left to unlink
-    tp.close()
-
-
-# ------------------------------------------------------------------------------------------------ 5. keyboard drawing (O-53)
-def test_labeling_tool_draws_a_box_by_keyboard(browser, site):
-    demo = site
-    iid = 7
-    tp = Page(browser, demo, "teacher")
-    p = tp.page
-    p.goto(f"{demo.url}/c/{SLUG}/data/label/{iid}")
-    wait_js(p, "document.querySelector('.cv canvas') && document.querySelector('.cv canvas').width > 100")
-    p.wait_for_selector(".bl li")
-    n0 = p.locator(".bl li").count()
-    canvas = p.locator(".cv canvas")
-    assert canvas.get_attribute("tabindex") == "0" and canvas.get_attribute("aria-label")
-    # Esc cancels
-    canvas.focus()
-    p.keyboard.press("n")
-    p.wait_for_selector("text=arrow keys move it")
-    assert p.locator(".bl li").count() == n0 + 1
-    p.keyboard.press("Escape")
-    assert p.locator(".bl li").count() == n0
-    # N, move, resize, pick class 2, Enter keeps it
-    p.keyboard.press("n")
-    for k in ("ArrowRight", "ArrowRight", "ArrowDown", "Shift+ArrowRight", "Shift+ArrowDown", "2"):
-        p.keyboard.press(k)
-    p.keyboard.press("Enter")
-    assert p.locator(".bl li").count() == n0 + 1
-    p.wait_for_selector(".top .chip:has-text('Unsaved')")
-    p.keyboard.press("Control+z")                                               # it is one undo step
-    assert p.locator(".bl li").count() == n0
     tp.close()

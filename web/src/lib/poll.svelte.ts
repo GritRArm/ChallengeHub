@@ -30,6 +30,9 @@ export const pollBus = $state({
   ticks: 0,
 });
 
+/** Unread chat messages over every channel the user can read: the number on the Chat tab (the open channel counts as read once seen). */
+export const chatUnreadTotal = (): number => Object.values(pollBus.unread).reduce((a, b) => a + (b || 0), 0);
+
 type Listener = (d: PollData) => void;
 const listeners = new Set<Listener>();
 /** Called for every answer that carries news (new messages, board versions...). Returns an unsubscribe function. */

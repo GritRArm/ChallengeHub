@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from starlette.requests import Request
+from starlette.responses import FileResponse
 from starlette.routing import Route
 
 from .. import channel as ch
 from .. import db
-from ..webutil import ApiError, api, body, client_ip, fields, int_arg, ok, path_int
+from ..webutil import ApiError, api, body, client_ip, fields, int_arg, not_found, ok, path_int, raw_body
 
 
 def _rid(request: Request) -> str | None:
@@ -30,10 +31,50 @@ def messages(request: Request):
     if request.method == "GET":
         return ok(ch.page(u, cid, before=int_arg(request, "before"), after=int_arg(request, "after"),
                           around=int_arg(request, "around"), limit=int_arg(request, "limit", ch.PAGE, 1, ch.PAGE)))
-    data = fields(body(request), ("body", "reply_to", "client_msg_id"))
+    data = fields(body(request), ("body", "reply_to", "client_msg_id", "attachments"))
     row, dup = ch.post_message(u, cid, data.get("body", ""), reply_to=data.get("reply_to"),
-                               client_msg_id=data.get("client_msg_id"))
+                               client_msg_id=data.get("client_msg_id"), attachments=data.get("attachments"))
     return ok({**_one_message(u, row["id"]), "duplicate": dup}, status=200 if dup else 201)
+
+
+@api(auth="user")
+def attachments(request: Request):
+    """Upload one photo as the raw request body (like the avatar upload); returns its id for the next message (H-28)."""
+    u, cid = request.state.user, path_int(request, "id")
+    if ch.readable(u, cid) is None:
+        raise not_found()                                                               # before reading the body (S-05)
+    try:
+        data = raw_body(request, ch.MAX_PHOTO_BYTES)
+    except ApiError as e:
+        raise ApiError("photo_too_large", 413, max_mb=ch.MAX_PHOTO_BYTES >> 20) if e.code == "too_large" else e
+    return ok({"attachment": ch.upload_photo(u, cid, data, request.app.state.blobs)}, status=201)
+
+
+@api(auth="user")
+def attachment_file(request: Request):
+    """The photo itself, only for readers of its channel; anybody else gets 404 (H-31). Fixed type, nosniff (S-09)."""
+    digest, ctype = ch.attachment_blob(request.state.user, path_int(request, "id"), request.path_params["kind"])
+    try:
+        p = request.app.state.blobs.path(digest)
+    except ValueError:
+        raise not_found()
+    if not p.exists():
+        raise not_found()
+    return FileResponse(p, media_type=ctype, headers={"Cache-Control": "private, max-age=86400",
+                                                      "Content-Disposition": "inline"})       # nosniff comes from the app
+
+
+@api(auth="user")
+def members(request: Request):
+    return ok({"members": ch.members(request.state.user, path_int(request, "id"))})
+
+
+@api(auth="user")
+def search(request: Request):
+    """Message search (H-34): q, channel, from (user id), has=photo, before (message id)."""
+    q = request.query_params
+    return ok(ch.search(request.state.user, q.get("q", ""), channel_id=int_arg(request, "channel"),
+                        from_id=int_arg(request, "from"), has_photo=q.get("has") == "photo", before=int_arg(request, "before")))
 
 
 @api(auth="user")
@@ -119,9 +160,13 @@ def slowmode(request: Request):
 
 
 routes = [
+    Route("/api/chat/search", search, methods=["GET"]),
     Route("/api/channels", list_channels, methods=["GET"]),
     Route("/api/channels/{id}/messages", messages, methods=["GET", "POST"]),
     Route("/api/channels/{id}/pins", pins, methods=["GET"]),
+    Route("/api/channels/{id}/attachments", attachments, methods=["POST"]),
+    Route("/api/channels/{id}/members", members, methods=["GET"]),
+    Route("/api/attachments/{id}/{kind}", attachment_file, methods=["GET"]),
     Route("/api/channels/{id}/read", read, methods=["POST"]),
     Route("/api/channels/{id}/mute", mute, methods=["POST"]),
     Route("/api/channels/{id}/mutes", mutes, methods=["GET"]),

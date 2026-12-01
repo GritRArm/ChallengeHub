@@ -27,7 +27,9 @@ ROUTES = [  # (path, role, selector that proves it rendered)
     ("/", "student", ".lr"),
     ("/settings/appearance", "student", ".pv"),
     ("/tv/fruit-2026", "teacher", ".row .c"),
-    ("/c/fruit-2026/data", "teacher", ".empty"),
+    ("/images", "teacher", "main h1"),
+    ("/chat", "student", ".msg"),
+    ("/challenges/new", "teacher", "h1"),
 ]
 
 
@@ -121,8 +123,9 @@ def test_loaded_js_on_first_board_view_within_budget(browser, base):
     page = ctx.new_page()
     urls = []
     page.on("response", lambda r: urls.append(r.url) if r.url.endswith(".js") else None)
-    page.goto(f"{base}/c/fruit-2026/board?mock=1&static=1", wait_until="networkidle")
+    page.goto(f"{base}/c/fruit-2026/board?mock=1&static=1", wait_until="commit")
     page.wait_for_selector(".row .c")
+    urls = list(urls)                       # what the first board view needed; the idle prefetch of other screens (lib/prefetch.ts) comes later
     total = sum(_gz(STATIC / "app" / u.split("/static/app/")[1]) for u in urls if "/static/app/" in u)
     assert total <= JS_BUDGET_KB * 1024, f"{total / 1024:.1f} KB gzip: {urls}"
     assert not any("LineChart" in u for u in urls), "chart library must be lazy"
@@ -182,12 +185,18 @@ def test_control_panel_save_bar_and_diff(browser, base):
     ctx.close()
 
 
-def test_chat_phone_sheet_and_send(browser, base):
+def test_chat_phone_page_and_send(browser, base):
+    """The chat is a full page (no side panel, no sheet): the bottom bar's Chat tab opens /chat; the channel list is a drawer."""
     ctx, page, errors = open_page(browser, base, 390, "/c/fruit-2026/board")
     page.wait_for_selector("nav.bar")
+    assert page.locator(".chat").count() == 0
     page.click("nav.bar >> text=Chat")
-    page.wait_for_selector(".chat.sheet .msg")
-    page.fill("textarea", "hello from the test")
+    page.wait_for_selector(".chat .msg")
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    page.click("button[aria-label='Channels']")
+    page.wait_for_selector(".side.l.open .chan")
+    page.click(".side.l .chan >> nth=1")
+    page.fill(".chat .composer textarea", "hello from the test")
     page.keyboard.press("Enter")
     page.wait_for_selector("text=hello from the test")
     assert errors == []

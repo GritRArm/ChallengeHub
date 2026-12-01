@@ -56,7 +56,7 @@ def csp() -> str:
 
 
 CSP = CSP_TEMPLATE.format(hashes="")
-NO_GZIP = ("/api/blob/", "/api/admin/backup")
+NO_GZIP = ("/api/blob/", "/api/attachments/", "/api/admin/backup")   # JPEG/WebP and encrypted zips gain nothing
 
 
 def _host_ok(host_header: str, extra: list[str]) -> bool:

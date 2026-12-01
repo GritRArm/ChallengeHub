@@ -19,6 +19,7 @@ export function notifText(n: Notif): string {
 export function notifLink(n: Notif): string {
   const p = n.payload ?? {};
   const slug = typeof p.challenge === 'string' ? p.challenge : '';
+  if (n.kind === 'mention' && typeof p.channel_id === 'number') return `/chat?c=${p.channel_id}`;
   if (n.kind === 'eval_done' && slug && typeof p.eval_number === 'number' && !p.final) return `/c/${slug}/evals/${p.eval_number}`;
   if (n.kind === 'final_done' && slug) return `/c/${slug}/evals`;
   if (n.kind === 'mentor_comment' && slug) return `/c/${slug}/evals`;

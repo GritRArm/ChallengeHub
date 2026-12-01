@@ -99,6 +99,8 @@ export interface Card {
   top: boolean;
   latency: Latency;
   reason: string | null;
+  /** 1-based image where an own-fault run stopped (R-08), when known */
+  at?: number | null;
 }
 export interface Member {
   id: number;
@@ -252,6 +254,14 @@ export interface ControlState {
   open_check: { problems: string[]; warnings: string[]; details?: Record<string, Record<string, unknown>> } | null;
 }
 
+/* ---- control panel + new-challenge wizard (part: control) ---- */
+/** GET /api/gt/pools/{id}: the sizes the setup checklist shows. */
+export interface PoolSizes { splits: Record<'sample' | 'live' | 'final', { total: number; usable: number }> }
+/** One folder of GET /api/library/folders (the wizard offers user folders, Unsorted, All images and old challenges). */
+export interface LibFolder { id: string; name: string; kind: string; count: number }
+/** POST /api/challenges/{slug}/pools/auto-split. */
+export interface AutoSplit { counts: { sample: number; live: number; final: number }; skipped: { image_id: number; reason: string }[]; kept_out_of_final: number }
+
 export interface Channel {
   id: string;
   name: string;
@@ -260,6 +270,8 @@ export interface Channel {
   mentions?: number;
   /** announcements | general | challenge | group | validators | direct ... (server kinds) */
   kind: string;
+  /** Slug of the challenge this channel belongs to (challenge and group channels), else null. */
+  challenge?: string | null;
   can_post: boolean;
   locked?: boolean;
   slow_mode_s?: number;
@@ -272,14 +284,23 @@ export interface Channel {
 export interface ChatMute { id: number; user_id: number; scope: 'channel' | 'global'; until: string | null; reason: string; created_at: string }
 /** One older version of a message (GET /api/messages/{id}/history): kind is edit or delete. */
 export interface MsgHistory { body: string; changed_at: string; kind: string }
+/** One photo of a chat message (H-28…H-33). `url` is the full picture, `thumb` the 640 px preview; both need sign-in. */
+export interface ChatPhoto { id: number; w: number; h: number; bytes: number; url: string; thumb: string }
+/** One person of a channel (GET /api/channels/{id}/members); `muted` is only sent to the teacher. */
+export interface ChatMember { id: number; nickname: string; role: Role; avatar: string | null; muted: boolean }
+/** One result of the chat search (GET /api/chat/search): the message, drawn like in the list, and its channel's name. */
+export interface SearchHit { m: Message; channelId: string; channelName: string }
 export interface Message {
   id: number;
   channel: string;
   author: { id: number; name: string; role: Role; avatar: string | null };
   at: string;
   text: string;
-  reply_to: { id: number; author: string; text: string } | null;
-  /** kind -> {n, me}; kinds: thumbs_up heart laugh wow thanks check eyes fire */
+  /** `text` is empty with `deleted` set when the original was removed; a photo-only original has an empty text too. */
+  reply_to: { id: number; author: string; text: string; deleted?: boolean } | null;
+  /** Photos sent with the message (empty after a removal). */
+  photos?: ChatPhoto[];
+  /** emoji -> {n, me}: any single emoji (H-13) */
   reactions: Record<string, { n: number; me: boolean }>;
   /** Set for automatic messages (eval finished, setting changed...). */
   system?: { kind: string; params: Record<string, unknown> } | null;
@@ -322,7 +343,7 @@ export interface Api {
   tvLink(slug: string, create: boolean): Promise<string | null>;
   channels(): Promise<Channel[]>;
   messages(channel: string): Promise<Message[]>;
-  send(channel: string, text: string, replyTo?: number): Promise<Message>;
+  send(channel: string, text: string, replyTo?: number, photos?: number[]): Promise<Message>;
   react(messageId: number, reaction: string): Promise<void>;
   markRead(channel: string, lastId?: number): Promise<void>;
   notifications(): Promise<Notif[]>;

@@ -47,7 +47,16 @@ Start from `student_kit/miner.py` — it already works with YOLO11 and YOLO26 ON
 - At the end, one **final eval** on hidden images decides the ranking. After the teacher finalizes, **My evals**
   shows a "Final eval" card with your score (the final images only if your teacher reveals them).
 
-## 5. Groups (group challenges)
+- **The board:** move the mouse wheel over the cards (or drag them) to see older evals; click a card to open
+  that eval with its images.
+
+## 5. Chat
+
+The **Chat** tab is a full page: channels on the left, messages in the middle. Press Enter to send and
+Shift+Enter for a new line. Add photos (paste, drop or the clip button), react with any emoji, reply, and
+@mention someone. **Ctrl+K** searches messages. You can edit your own message for 15 minutes or delete it.
+
+## 6. Groups (group challenges)
 
 The teacher makes groups, or you propose one (if allowed) and your teammates accept. Only the **leader** can
 commit. The leader links the group's Gogs **organization** with the same `.verify` code steps, and can set the

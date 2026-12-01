@@ -36,6 +36,8 @@ import Scale from 'lucide/dist/esm/icons/scale.mjs';
 import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs';
 import Scissors from 'lucide/dist/esm/icons/scissors.mjs';
 import Hand from 'lucide/dist/esm/icons/hand.mjs';
+import Folder from 'lucide/dist/esm/icons/folder.mjs';
+import FolderPlus from 'lucide/dist/esm/icons/folder-plus.mjs';
 
 const extra: Record<string, unknown> = {
   upload: Upload, pencil: Pencil, 'mouse-pointer': MousePointer2, 'redo-2': Redo2, 'square-dashed': SquareDashed, tag: Tag,
@@ -43,6 +45,6 @@ const extra: Record<string, unknown> = {
   'user-x': UserX, 'file-code': FileCode, keyboard: Keyboard, move: Move, 'package-open': PackageOpen, 'file-archive': FileArchive,
   link: Link, unlink: Unlink, wrench: Wrench, gavel: Gavel, 'clipboard-list': ClipboardList, 'copy-plus': CopyPlus,
   'users-round': UsersRound, split: Split, 'arrow-left-right': ArrowLeftRight, 'zoom-out': ZoomOut, 'image-plus': ImagePlus,
-  files: Files, 'message-circle': MessageCircle, scale: Scale, 'rotate-cw': RotateCw, scissors: Scissors, hand: Hand,
+  files: Files, 'message-circle': MessageCircle, scale: Scale, 'rotate-cw': RotateCw, scissors: Scissors, hand: Hand, folder: Folder, 'folder-plus': FolderPlus,
 };
 for (const [k, v] of Object.entries(extra)) icons[k] ??= v as IconNode;

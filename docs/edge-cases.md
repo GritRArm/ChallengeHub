@@ -233,6 +233,12 @@ UI Playwright.
 | L-33 | Two teachers edit at once | Row version check; the second gets "changed, reload". | A |
 | L-34 | Back to draft | Only with zero commits. | A |
 | L-35 | Switch private ↔ public mid-challenge | Tie-break recomputed. Going public re-checks visibility. | E |
+| L-36 | Auto-split on a challenge that is not draft or scheduled | Refused (`not_draft`, 409). The pools of an open challenge only change by hand. | A |
+| L-37 | Auto-split and near-duplicate clusters | A cluster moves as one unit into one pool; it is never split (D-14, I-12). Mates already in a pool of this challenge pull the new cluster into that same pool. | A |
+| L-38 | Auto-split and final eligibility | Used, revealed, demoted and validator-source images (I-07, V-09) never go to final, and their cluster stays out of final too. Unreviewed images and contributor conflicts (V-08) are skipped with a reason. | A |
+| L-39 | Auto-split sizes | Sample = 10 (at most a quarter of all images), final ≈ 1/3 of all images, live = the rest; live always keeps at least one image, every class stays in live, and in final when two clusters hold it. | A |
+| L-40 | Auto-split twice with the same ids | The same ids give the same split (seeded by the challenge). | A |
+| L-41 | Auto-split with images already in a pool | They stay where they are, are reported as `already_in_pool`, and count toward the sample and final targets. | A |
 
 ## I — Eval images
 | ID | Case | Rule | Test |
@@ -453,6 +459,16 @@ UI Playwright.
 | D-46 | Image reused in a challenge with other classes | Class map per challenge. Unmapped boxes ignored with a warning. | A |
 | D-47 | Leak through ids or filenames | Opaque per-eval refs. Hidden images return 404. | A |
 | D-48 | Storage growth | Dashboard. Warning at 80% disk. | A |
+| D-49 | What the library shows | Images in inbox, labeling, review or accepted. Retired, rejected, quarantined and purged images are hidden. A pending validator photo shows only in "Validator photos" until it is accepted. | A |
+| D-50 | Folder names | 1 to 60 printable characters after trimming, unique ignoring case (409 `folder_exists`), at most 200 folders. Create, rename and delete are audited. | A |
+| D-51 | Virtual folders | `all`, `unsorted` (in no user folder and in no active pool), `validator` (pending contributions), `c:<slug>` (any pool of the challenge), `p:<slug>:<split>`. They are views, never stored. Unknown folder, challenge or split gives 404 or 400. | A |
+| D-52 | Deleting a folder | Removes only the membership rows. The images stay and fall back to Unsorted when they are in no pool. | A |
+| D-53 | Folder membership | Add is idempotent. Move = add to the target and remove from the source folder. Purged, retired and unknown ids are skipped and reported, never an error for the rest. | A |
+| D-54 | Label status filter | not_labeled = no label or only a model pre-label (D-42). needs_review = latest version is a person or import version that is not reviewed. reviewed = latest version is reviewed or frozen. | A |
+| D-55 | Mark reviewed in bulk | Only images whose latest version is a person or import version. Others are skipped with a code (`no_labels`, `prelabel_not_reviewable`, `image_not_editable`, `bad_boxes`). Same rules as D-42 and I-18. | A |
+| D-56 | Send to a pool | Uses `assign_pool` unchanged: all or nothing, 409 `pool_guard` lists every failure (D-34, I-07, I-12, V-08, V-09). The final pool is refused once locked. | A |
+| D-57 | Delete in bulk | Each image follows D-33 (retired while referenced, purged when not). A locked final image is skipped with `final_locked`. The answer lists the result per image. | A |
+| D-58 | Library listing | Paged, newest first, with the counts per label status of the whole folder. Opening a final pool view is audited (A-07). Library routes are teacher only. | A |
 
 ## V — Validator contributions
 | ID | Case | Rule | Test |
@@ -487,12 +503,12 @@ UI Playwright.
 | H-10 | Delete | Author: tombstone. Teacher: "removed by teacher", content kept in the audit. | A |
 | H-11 | Reply to a deleted message | "Original deleted" stub. | UI |
 | H-12 | Pins and archive | Teacher pins, max 50. Archived channels are frozen. | A |
-| H-13 | Reactions | 8 SVG reactions, unique per user. 30 toggles per minute. | A |
+| H-13 | Reactions | Any single emoji (one grapheme: symbol, skin tone, family, flag, keycap), checked on the server; ❤ and ❤️ are one reaction. Unique per user per emoji. At most 20 different emoji per message (`reaction_limit`). 30 toggles per minute. Old named reactions were renamed to emoji by migration 005. | A, UI |
 | H-14 | Read state across many tabs | Server keeps `max(last_read)`. Marked read only when visible and at the bottom. | UI |
 | H-15 | Polling load | One `/api/poll` with 304 when idle. One leader tab per browser. Server-set interval (3 s, 30 s, up to 60 s) with jitter. | F |
 | H-16 | Ordering | By DB id, never by clock. | F |
 | H-17 | Double send | `client_msg_id` makes it idempotent. | A |
-| H-18 | Glyphs offline | Bundled Latin fonts, plus any script fonts the teacher adds, then OS fonts. Reactions are SVG. | UI |
+| H-18 | Glyphs offline | Bundled Latin fonts, plus any script fonts the teacher adds, then OS fonts. Emoji (messages, reactions, picker) use the bundled Noto Color Emoji font (OFL), only for emoji characters; the picker data is bundled too. | UI |
 | H-19 | Announcement composer | Readable diff. Cancel = no post, but the audit row stays. Draft kept if posting fails. | UI |
 | H-20 | Leaks through the composer | Final pool, ban reasons and similar are left out of the diff. | A |
 | H-21 | Several saves before posting | One combined diff. | A |
@@ -502,6 +518,17 @@ UI Playwright.
 | H-25 | Moderation | Mute (10 min, 1 h, 1 day, until lifted), channel lock. Audited. | A |
 | H-26 | Notifications | Coalesced, 200 kept. Final-eval notices carry no score before finalize. | A |
 | H-27 | History | Paged by id. Jump to a pinned or replied message. | UI |
+| H-28 | Photo upload | One photo per request, raw image body, at most 10 MB (`photo_too_large`). Type by magic bytes, never by name. Normalized like gallery images (D-12): EXIF rotation, sRGB, all metadata incl. GPS removed, long side at most 1920 px, plus a 640 px WebP thumbnail. A bad file gives an error text and stores nothing. Whoever may not post (muted, locked, read-only, archived) may not upload. | A |
+| H-29 | Photos per message | At most 4 per message (`too_many_photos`). Only your own, not yet sent photos of this same channel (`attachment_invalid`). A message may be photos only. Sending links them in the same transaction: an id used twice is refused and nothing is posted. Edits change the text only. | A |
+| H-30 | Upload rate | 10 uploads per minute per user (`flood`; bad files count too). The teacher is exempt. | A |
+| H-31 | Who sees a photo | Only readers of the channel, otherwise 404 like the message itself (S-05). A photo that is not sent yet is visible to its uploader only. Fixed content type (image/jpeg, image/webp), `nosniff`, never an HTML page (S-09). | A |
+| H-32 | People list | Everyone who can read the channel, active only, with role. The "muted" marker is sent to the teacher only. Not readable channel: 404. | A |
+| H-33 | Delete and retention of photos | A removed message (by its author or the teacher) hides its photos at once (404, not listed). Files and rows are kept like the message text for the audit (H-10, A-12), saved in backups, never purged with the message. Photos never sent are dropped after 24 hours (rows). | A |
+| H-34 | Search scope | `GET /api/chat/search` looks only in channels the user can read now. A named channel the user cannot read gives 404 (S-05). Without a channel: all readable channels. Students never find group or draft channels they are not in. | A |
+| H-35 | Search results | Newest first, 25 per page, `before` pages back (`more` tells if there are older ones). Messages deleted by the author or removed by the teacher, and automatic messages, are never found, not even by the teacher (the audit keeps them). Muted people's messages are found. Filters: channel, `from` (user id), `has=photo`. | A |
+| H-36 | Search text | 2 to 100 characters after trimming, else 400 `search_query`. Empty only with `from` or `has=photo`. Case-insensitive substring after NFC and casefold; `%` and `_` match themselves. | A |
+| H-37 | Search rate | 30 searches per minute per user, else 429 `search_rate`. | A |
+| H-38 | Search page | Ctrl+K or Ctrl+F on the chat page opens it; Esc closes. Chips: This channel / All channels, From, Has photo. A result shows the match highlighted (text nodes, never HTML). Click or Enter jumps to the message (H-27), switching channels if needed, and flashes it. Right panel on desktop, full-screen sheet on a phone. | UI |
 
 ## A — Settings audit
 | ID | Case | Rule | Test |

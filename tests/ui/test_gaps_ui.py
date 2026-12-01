@@ -1,4 +1,4 @@
-"""Browser tests for rules that had no UI test yet: D-38 H-18 O-32 O-33 O-45 O-51 O-52 O-53 (and T-14 dot colours).
+"""Browser tests for rules that had no UI test yet: H-18 O-32 O-33 O-45 O-51 O-52 O-53 (and T-14 dot colours). (D-38 and the labeling-window part of O-53 moved to tests/ui/test_library.py.)
 
 A real hub (tests/ui/seed_demo.py) serves a TEMP COPY of static/, so texts, themes and fonts can be broken here without
 touching the shipped files. Every test also asserts: 0 page errors and 0 unexpected failed requests.
@@ -484,15 +484,14 @@ def test_O52_missing_fonts_css_and_unknown_font_name_fall_back_to_system_fonts(b
 
 # ================================================================================================ H-18
 def _chat_page(browser, site, states, width=1280):
-    ctx, page, watch = open_page(browser, site, states, "student", width, 800)
-    ctx.add_init_script("try { localStorage.setItem('chub.chatOpen', '1'); } catch (e) {}")
-    return ctx, page, watch
+    """A student page; open the chat with page.goto(f"{site.url}/chat") (the chat is a full page, there is no side panel)."""
+    return open_page(browser, site, states, "student", width, 800)
 
 
 def _post(site, user: str, body: str, kind: str = "general") -> int:
     c = site.demo.login(user)
     chans = c.get("/api/channels").json()["channels"]
-    ch = next(x for x in chans if x["kind"] == "challenge" and x["name"] == SLUG)          # the channel the chat panel opens on
+    ch = next(x for x in chans if x["kind"] == "challenge" and x["name"] == SLUG)          # the channel the chat page opens on
     r = c.post(f"/api/channels/{ch['id']}/messages", json={"body": body})
     assert r.status_code in (200, 201), r.text
     return r.json()["message"]["id"]
@@ -531,8 +530,7 @@ def test_H18_teacher_added_script_font_is_used_for_its_script_and_others_stay_bu
         reqs: list[tuple[str, int]] = []
         page.on("response", lambda r: reqs.append((r.url, r.status)))
         mid = _post(site, "aiko", "QQQ lowercase text")
-        page.goto(f"{site.url}/c/{SLUG}/board")
-        page.wait_for_selector(".row .c")
+        page.goto(f"{site.url}/chat")
         page.wait_for_selector(".msg .txt")
         page.wait_for_timeout(800)
         assert (site.url + "/static/fonts/added-script.woff2", 200) in reqs
@@ -548,7 +546,7 @@ def test_H18_teacher_added_script_font_is_used_for_its_script_and_others_stay_bu
 def test_H18_unknown_script_falls_back_to_os_fonts_without_errors(browser, site, states):
     _post(site, "aiko", "안녕하세요 Привет мир")                                     # scripts we ship no font for
     ctx, page, watch = _chat_page(browser, site, states)
-    page.goto(f"{site.url}/c/{SLUG}/board")
+    page.goto(f"{site.url}/chat")
     page.wait_for_selector(".msg .txt")
     page.wait_for_timeout(500)
     txt = page.locator(".msg .txt").filter(has_text="안녕하세요").last
@@ -560,29 +558,38 @@ def test_H18_unknown_script_falls_back_to_os_fonts_without_errors(browser, site,
     ctx.close()
 
 
-def test_H18_reactions_are_svg_not_emoji(browser, site, states):
-    mid = _post(site, "aiko", "reaction target")
+def test_H18_reactions_and_emoji_use_the_bundled_colour_font_only_for_emoji(browser, site, states):
+    """Reactions are real emoji now (H-13). They are drawn by the bundled Noto Color Emoji (served by the hub, so offline works);
+    Latin letters in the same message stay in the theme font."""
+    mid = _post(site, "aiko", "reaction target 🎉")
     c = site.demo.login("minsu")
-    kinds = ["thumbs_up", "heart", "laugh", "wow", "thanks", "check", "eyes", "fire"]
-    for k in kinds:
+    for k in ["👍", "❤️", "😂", "😮", "🙏", "✅", "👀", "🔥"]:
         assert c.post(f"/api/messages/{mid}/reactions", json={"kind": k}).status_code in (200, 201), k
-    emoji = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
     ctx, page, watch = _chat_page(browser, site, states)
-    page.goto(f"{site.url}/c/{SLUG}/board")
+    reqs: list[tuple[str, int, str]] = []
+    page.on("response", lambda r: reqs.append((r.url, r.status, r.headers.get("content-type", ""))))
+    page.goto(f"{site.url}/chat")
     msg = page.locator(".msg").filter(has_text="reaction target").last
     msg.wait_for()
-    pills = msg.locator(".rpill")
+    pills = msg.locator(".rpill:not(.add)")
     assert pills.count() == 8, pills.count()
-    for i in range(8):
-        p = pills.nth(i)
-        assert p.locator("svg").count() == 1 and not emoji.search(p.inner_text() + (p.get_attribute("aria-label") or "")), p.inner_html()[:120]
+    page.wait_for_timeout(1200)
+    shot(page, "H18_emoji_reactions")
+    first = pills.first.locator(".em")
+    first.evaluate("e => e.id = 'h18-em'")
+    used = platform_fonts(page, "#h18-em")
+    assert any(u["familyName"] == "Noto Color Emoji" and u["isCustomFont"] for u in used), used         # the bundled font painted it
+    ttf = [r for r in reqs if r[0].endswith("/static/fonts/NotoColorEmoji.ttf")]
+    assert ttf and all(r[0].startswith(site.url) and r[1] == 200 and "font" in r[2] for r in ttf), ttf   # from the hub, right type
+    msg.locator(".txt").evaluate("e => e.id = 'h18-tx'")
+    letters = platform_fonts(page, "#h18-tx")
+    assert any(u["familyName"] == "Inter" for u in letters), letters                                     # letters: theme font
+    assert sum(u["glyphCount"] for u in letters if u["familyName"] == "Noto Color Emoji") <= 2, letters   # only the emoji itself
+    assert not any(u.startswith("http") and not u.startswith(site.url) for u, _, _ in reqs)
     msg.hover()
     msg.get_by_role("button", name="React").first.click()
-    picker = msg.locator(".picker button")
-    assert picker.count() == 8
-    for i in range(8):
-        assert picker.nth(i).locator("svg").count() == 1 and not emoji.search(picker.nth(i).inner_text())
-    assert not emoji.search(page.locator(".msg").filter(has_text="reaction target").last.inner_text())
+    page.wait_for_selector(".picker .emo")                                                                 # the picker is a lazy chunk
+    assert page.locator(".picker .emo").count() >= 8
     watch.assert_clean()
     ctx.close()
 
@@ -624,9 +631,11 @@ def test_T14_latency_dot_colours_green_white_yellow_red_redx_grey_in_every_theme
             assert min(_rgb(d["l1"]["border"])) >= 230, (th, d["l1"])
             assert _rgb(d["l2"]["border"])[0] >= 240 and _rgb(d["l2"]["border"])[2] <= 60
     shot(page, "T14_board")
-    # the dots on real eval cards use exactly these classes
+    # the dots on real eval cards use exactly these classes. Only counted cards carry a speed dot (redesign 2026-12):
+    # the demo's "not measured" results are all on grey cards, so "nm" is checked in the legend above, not here.
     used = page.evaluate("[...new Set([...document.querySelectorAll('.row .ldot')].flatMap(e => [...e.classList].filter(c => ['pass','l1','l2','l3','bad','nm'].includes(c))))]")
-    assert set(used) >= {"pass", "l1", "l2", "l3", "nm"}, used
+    assert set(used) >= {"pass", "l1", "l2", "l3"}, used
+    assert page.locator(".row .c.grey .ldot").count() == 0                                         # grey cards: no dot
     watch.assert_clean()
     ctx.close()
 
@@ -687,83 +696,6 @@ def test_O53_keyboard_navigates_header_and_board_tabs_with_visible_focus(browser
     tab_until(page, lambda f: f["role"] == "tab" and f["name"] == "Board")
     page.keyboard.press("Space")
     page.wait_for_selector("[role=tab][aria-selected=true]:has-text('Board')")
-    watch.assert_clean()
-    ctx.close()
-
-
-LABEL_IMG = 5          # a 'live' image with 5 boxes, labelled by the seed (the tests below never save anything on the ones they share)
-
-
-def _open_label(browser, site, states, iid: int, *, who="teacher"):
-    ctx, page, watch = open_page(browser, site, states, who, 1280, 900)
-    page.goto(f"{site.url}/c/{SLUG}/data/label/{iid}")
-    page.wait_for_selector(".cv canvas")
-    wait_js(page, "document.querySelector('.cv canvas').width > 100")
-    page.wait_for_selector(".bl li")
-    page.wait_for_timeout(400)
-    return ctx, page, watch
-
-
-def _open_label_own_session(browser, site, iid: int, expect_failed=()):
-    """Like _open_label but with a session of its own (for tests that sign out / expire it, which would kill the shared one)."""
-    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
-    page = ctx.new_page()
-    watch = Watch(page, expect_failed)
-    ui_login(page, site.url, *seed_demo.TEACHER)
-    page.goto(f"{site.url}/c/{SLUG}/data/label/{iid}")
-    page.wait_for_selector(".cv canvas")
-    wait_js(page, "document.querySelector('.cv canvas').width > 100")
-    page.wait_for_selector(".bl li")
-    page.wait_for_timeout(400)
-    return ctx, page, watch
-
-
-def test_O53_labeling_tool_works_by_keyboard_with_visible_focus(browser, site, states):
-    iid = 6
-    ctx, page, watch = _open_label(browser, site, states, iid)
-    n0 = page.locator(".bl li").count()
-    assert n0 >= 2
-    walk = tab_walk(page, 45)
-    assert [f for f in walk if f and not (f["shown"] and f["ring"])] == []
-    names = {f["name"] for f in walk if f}
-    assert {"Zoom in", "Fit", "Select box 1", "Delete box 1", "Class of box 1"} <= names, names
-    # select box 1 with Tab + Enter, change its class with the 1-9 keys, nudge it, delete it, undo, save: no pointer involved
-    page.goto(f"{site.url}/c/{SLUG}/data/label/{iid}")
-    page.wait_for_selector(".bl li")
-    tab_until(page, lambda f: f["name"] == "Select box 1")
-    page.keyboard.press("Enter")
-    assert page.locator(".bl li").first.locator("button.pick").get_attribute("aria-pressed") == "true"
-    before = page.locator(".bl li select").first.input_value()
-    page.keyboard.press("2" if before != "banana" else "3")
-    after = page.locator(".bl li select").first.input_value()
-    assert after != before
-    page.keyboard.press("ArrowRight")
-    page.keyboard.press("Shift+ArrowDown")
-    page.keyboard.press("Delete")
-    assert page.locator(".bl li").count() == n0 - 1
-    page.keyboard.press("Control+z")
-    assert page.locator(".bl li").count() == n0
-    page.keyboard.press("?")                                                           # the shortcut list opens from the keyboard
-    page.get_by_role("dialog").wait_for()
-    assert "Draw a box" in page.get_by_role("dialog").inner_text()
-    page.keyboard.press("Escape")
-    page.keyboard.press("Control+s")                                                   # Ctrl+S saves
-    page.locator(".toast").first.wait_for()
-    head = site.demo.teacher.get(f"/api/gt/images/{iid}/labels").json()["head"]
-    assert head["version"] >= 2 and head["boxes"][0]["k"] == after, head
-    watch.assert_clean()
-    ctx.close()
-
-
-def test_O53_labeling_tool_can_draw_a_new_box_by_keyboard(browser, site, states):
-    ctx, page, watch = _open_label(browser, site, states, 7)
-    page.keyboard.press("?")
-    row = page.get_by_role("dialog").locator("li", has_text="Draw a box")
-    key_text = row.locator(".t-kbd").inner_text().strip().lower()
-    assert key_text not in ("drag", ""), key_text                                      # a documented non-pointer way to draw
-    page.keyboard.press("Escape")
-    f = tab_until(page, lambda f: f["tag"] == "CANVAS", limit=60)                      # and the drawing surface can take focus
-    assert f["ring"]
     watch.assert_clean()
     ctx.close()
 
@@ -865,139 +797,3 @@ def test_O53_prefers_reduced_motion_on_the_tv_board(browser, site, tv_url):
     assert r == {"m": "reduced", "inf": 0}, r
     watch.assert_clean()
     ctx.close()
-
-
-# ================================================================================================ D-38
-def _draw(page, x1=0.03, y1=0.03, x2=0.14, y2=0.16):
-    cv = page.locator(".cv canvas")
-    box = cv.bounding_box()
-    page.mouse.move(box["x"] + x1 * box["width"], box["y"] + y1 * box["height"])
-    page.mouse.down()
-    page.mouse.move(box["x"] + (x1 + x2) / 2 * box["width"], box["y"] + (y1 + y2) / 2 * box["height"], steps=4)
-    page.mouse.move(box["x"] + x2 * box["width"], box["y"] + y2 * box["height"], steps=4)
-    page.mouse.up()
-
-
-def _draft(page, iid):
-    raw = page.evaluate(f"localStorage.getItem('chub.draft.{iid}')")
-    return json.loads(raw) if raw else None
-
-
-def _wait_draft(page, iid, n_boxes, timeout=9.0):
-    import time
-    end = time.time() + timeout
-    while time.time() < end:
-        d = _draft(page, iid)
-        if d and len(d["boxes"]) == n_boxes:
-            return d
-        time.sleep(0.2)
-    raise AssertionError(f"draft with {n_boxes} boxes never reached localStorage: {_draft(page, iid)}")
-
-
-def test_D38_unsaved_boxes_are_kept_in_localstorage_as_a_draft(browser, site, states):
-    iid = 8
-    ctx, page, watch = _open_label(browser, site, states, iid)
-    n0 = page.locator(".bl li").count()
-    assert _draft(page, iid) is None                                                  # nothing unsaved yet, nothing stored
-    _draw(page)
-    assert page.locator(".bl li").count() == n0 + 1
-    d = _wait_draft(page, iid, n0 + 1)                                                # written by the 5-second timer
-    assert d["at"] > 0 and all({"k", "x1", "y1", "x2", "y2"} <= set(b) for b in d["boxes"])
-    watch.assert_clean()
-    ctx.close()
-
-
-def test_D38_closing_or_reloading_with_unsaved_boxes_asks_first(browser, site, states):
-    iid = 9
-    ctx, page, watch = _open_label(browser, site, states, iid)
-    seen: list[str] = []
-    page.on("dialog", lambda d: (seen.append(d.type), d.dismiss()))                   # dismiss = "stay on this page"
-    page.reload()                                                                     # clean page: nothing to ask
-    page.wait_for_selector(".bl li")
-    assert seen == []
-    _draw(page)
-    n = page.locator(".bl li").count()
-    try:
-        page.reload()
-    except Exception:
-        pass                                                                          # navigation was cancelled by the prompt
-    page.wait_for_timeout(500)
-    assert seen == ["beforeunload"], seen
-    assert page.locator(".bl li").count() == n                                        # we stayed: the unsaved box is still there
-    assert _draft(page, iid) is not None                                              # and the prompt also flushed the draft
-    watch.assert_clean()
-    ctx.close()
-
-
-def test_D38_leaving_the_page_with_unsaved_boxes_asks_first_and_accepting_keeps_the_draft(browser, site, states):
-    iid = 13
-    ctx, page, watch = _open_label(browser, site, states, iid)
-    n0 = page.locator(".bl li").count()
-    _draw(page)
-    seen: list[str] = []
-    page.on("dialog", lambda d: (seen.append(d.type), d.accept()))                    # "Leave" in the browser's prompt
-    page.goto(f"{site.url}/signin")                                                   # typing another address / closing the tab ask the same question
-    assert seen == ["beforeunload"], seen
-    assert _draft(page, iid) is not None and len(_draft(page, iid)["boxes"]) == n0 + 1      # nothing is lost by leaving
-    watch.assert_clean()
-    ctx.close()
-
-
-def test_D38_draft_survives_sign_out_and_sign_in_again(browser, site, states):
-    iid = 10
-    ctx, page, watch = _open_label_own_session(browser, site, iid)
-    n0 = page.locator(".bl li").count()
-    _draw(page)
-    _wait_draft(page, iid, n0 + 1)
-    page.on("dialog", lambda d: d.accept())
-    assert page.evaluate("fetch('/api/logout', {method: 'POST', headers: {'X-CHUB': '1'}}).then(r => r.status)") == 200
-    page.goto(f"{site.url}/signin")
-    page.wait_for_selector("#si-user")
-    assert _draft(page, iid) is not None                                              # sign-out does not wipe it
-    ui_login(page, site.url, *seed_demo.TEACHER)
-    page.goto(f"{site.url}/c/{SLUG}/data/label/{iid}")
-    page.wait_for_selector(".bl li")
-    restore = page.get_by_role("button", name="Restore")
-    restore.wait_for()
-    assert page.locator(".bl li").count() == n0                                       # the saved version is shown...
-    restore.click()
-    assert page.locator(".bl li").count() == n0 + 1                                   # ...and the draft puts the new box back
-    watch.assert_clean()
-    ctx.close()
-
-
-def test_D38_draft_survives_session_expiry(browser, site, states):
-    iid = 11
-    ctx, page, watch = _open_label_own_session(browser, site, iid)
-    n0 = page.locator(".bl li").count()
-    _draw(page)
-    _wait_draft(page, iid, n0 + 1)
-    ctx.clear_cookies()                                                               # the session is gone (idle expiry looks the same to the page)
-    page.on("dialog", lambda d: d.accept())
-    page.reload()
-    page.wait_for_selector("#si-user")
-    ui_login(page, site.url, *seed_demo.TEACHER)
-    page.goto(f"{site.url}/c/{SLUG}/data/label/{iid}")
-    page.get_by_role("button", name="Restore").wait_for()
-    page.get_by_role("button", name="Restore").click()
-    assert page.locator(".bl li").count() == n0 + 1
-    ctx.close()
-
-
-def test_D38_save_after_expiry_keeps_the_page_the_boxes_and_the_draft(browser, site, states):
-    iid = 12
-    ctx, page, watch = _open_label_own_session(browser, site, iid, expect_failed=(f"/api/gt/images/{iid}/labels", "/api/poll"))
-    n0 = page.locator(".bl li").count()
-    _draw(page)
-    _wait_draft(page, iid, n0 + 1)
-    _draw(page, 0.2, 0.03, 0.3, 0.16)
-    assert page.locator(".bl li").count() == n0 + 2
-    ctx.clear_cookies()                                                               # session expires while the teacher is working
-    page.keyboard.press("Control+s")                                                  # the save is refused (401)
-    page.locator("p.t-err[role=alert]").wait_for()                                    # a message, not a crash or a silent loss
-    assert page.locator(".bl li").count() == n0 + 2                                   # nothing was thrown away
-    _wait_draft(page, iid, n0 + 2)                                                    # and every box reaches the draft
-    watch.assert_clean()                                                              # only the expected 401 on the save
-    ctx.close()
-
-

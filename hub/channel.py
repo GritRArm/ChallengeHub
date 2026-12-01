@@ -1,4 +1,4 @@
-"""Discord-lite channels (H-01…H-27): ACL, messages, mentions, reactions, read state, moderation, poll.
+"""Discord-lite channels (H-01…H-33): ACL, messages, photos, mentions, emoji reactions, read state, moderation, poll.
 
 Design notes (why it looks like this):
 * One ACL SQL (`_visible_sql`) answers both "may this user read channel X" and "which channels may they read", so the
@@ -23,7 +23,14 @@ from typing import Any
 from . import audit, clock, db, notify, security
 from .webutil import ApiError, not_found
 
-REACTIONS = ("thumbs_up", "heart", "laugh", "wow", "thanks", "check", "eyes", "fire")     # H-13 (UI draws SVGs)
+MAX_REACTION_KINDS = 20                                                                 # H-13 (distinct emoji per message)
+MAX_PHOTO_BYTES = 10 * 1024 * 1024                                                      # H-28
+MAX_PHOTOS = 4                                                                          # H-29 (per message)
+UPLOAD_LIMIT = (10, 60)                                                                 # H-30 (uploads per user per window s)
+PENDING_KEEP_S = 24 * 3600                                                              # H-33
+SEARCH_PAGE = 25                                                                        # H-34
+SEARCH_LEN = (2, 100)                                                                   # H-34 (query length after trim)
+SEARCH_LIMIT = (30, 60)                                                                 # H-34 (searches per user per window s)
 MAX_LEN = 4000                                                                          # H-04
 EDIT_WINDOW_S = 15 * 60                                                                 # H-09
 MAX_PINS = 50                                                                           # H-12
@@ -73,6 +80,29 @@ def parse_mention_tokens(text: str) -> list[str]:
             seen.add(t.lower())
             out.append(t)
     return out
+
+
+# ------------------------------------------------------------------------------------------- emoji reactions (H-13)
+_PICT = ("\u00a9\u00ae\u203c\u2049\u2122\u2139\u2194-\u21aa\u231a-\u23ff\u24c2\u25a0-\u25ff\u2600-\u27bf"
+         "\u2934\u2935\u2b05-\u2b55\u3030\u303d\u3297\u3299\U0001f000-\U0001f0ff\U0001f170-\U0001f251"
+         "\U0001f300-\U0001f6ff\U0001f7e0-\U0001f7f0\U0001f900-\U0001faff")
+_ELEM = rf"[{_PICT}](?:\ufe0f|[\U0001f3fb-\U0001f3ff])?"
+_EMOJI_RE = re.compile(
+    rf"(?:{_ELEM}(?:\u200d{_ELEM})*"                                  # one pictograph, tone, or a ZWJ sequence
+    r"|[\U0001f1e6-\U0001f1ff]{2}"                                     # flag (two regional indicators)
+    r"|[0-9#*]\ufe0f?\u20e3"                                           # keycap
+    r"|\U0001f3f4[\U000e0020-\U000e007e]+\U000e007f)")               # subdivision flag (England…)
+
+
+def normalize_reaction(kind: Any) -> str:
+    """A reaction is one emoji (a single grapheme: a symbol, a skin tone, a ZWJ family, a flag, a keycap).
+    Returned without the variation selector U+FE0F so ❤ and ❤️ are one reaction. Raises ApiError reaction_invalid."""
+    if not isinstance(kind, str) or not kind or len(kind) > 32:
+        raise ApiError("reaction_invalid", 400)
+    k = kind.replace("\ufe0f", "")
+    if not k or not _EMOJI_RE.fullmatch(kind):
+        raise ApiError("reaction_invalid", 400)
+    return k
 
 
 # ------------------------------------------------------------------------------------------- channels + ACL
@@ -280,7 +310,7 @@ def _check_flood(user: dict, ch: dict, body: str) -> None:
         raise ApiError("flood", 429, retry_after=10)
     now = clock.ts()
     for r in db.all("SELECT body, created_at FROM messages WHERE author_id=? ORDER BY id DESC LIMIT 5", (user["id"],)):
-        if now - clock.to_ts(r["created_at"]) <= 60 and r["body"] == body:
+        if body and now - clock.to_ts(r["created_at"]) <= 60 and r["body"] == body:
             raise ApiError("duplicate_message", 429)
     if ch["slow_mode_s"]:
         last = db.scalar("SELECT created_at FROM messages WHERE channel_id=? AND author_id=? ORDER BY id DESC LIMIT 1",
@@ -292,8 +322,27 @@ def _check_flood(user: dict, ch: dict, body: str) -> None:
     security.hit(key)
 
 
-def post_message(user: dict, cid: int, text: Any, *, reply_to: Any = None, client_msg_id: Any = None) -> tuple[dict, bool]:
-    """Returns (raw message row as dict, duplicate?). Raises ApiError (404 if the channel is not readable)."""
+def _attachment_ids(user: dict, cid: int, raw: Any) -> list[int]:
+    """Photos waiting in the composer that go with this message (H-29): mine, same channel, not yet used."""
+    if raw is None or raw == []:
+        return []
+    if not isinstance(raw, list) or any(not isinstance(i, int) or isinstance(i, bool) for i in raw):
+        raise ApiError("bad_request")
+    if len(set(raw)) != len(raw):
+        raise ApiError("attachment_invalid", 400)
+    if len(raw) > MAX_PHOTOS:
+        raise ApiError("too_many_photos", 400, max=MAX_PHOTOS)
+    for i in raw:
+        if not db.one("SELECT 1 FROM message_attachments WHERE id=? AND uploader_id=? AND channel_id=? "
+                      "AND message_id IS NULL", (i, user["id"], cid)):
+            raise ApiError("attachment_invalid", 400)
+    return list(raw)
+
+
+def post_message(user: dict, cid: int, text: Any, *, reply_to: Any = None, client_msg_id: Any = None,
+                 attachments: Any = None) -> tuple[dict, bool]:
+    """Returns (raw message row as dict, duplicate?). Raises ApiError (404 if the channel is not readable).
+    `attachments` = ids of photos uploaded first (H-29); a message may be photos only."""
     ch = readable(user, cid)
     if ch is None:
         raise not_found()
@@ -311,17 +360,23 @@ def post_message(user: dict, cid: int, text: Any, *, reply_to: Any = None, clien
     m = active_mute(user["id"], cid)
     if m:
         raise ApiError("muted", 403, until=m["until"])                                  # H-25
-    body = sanitize(text)
+    ids = _attachment_ids(user, cid, attachments)
+    try:
+        body = sanitize(text)
+    except ApiError as e:
+        if not (ids and e.code == "message_empty"):
+            raise
+        body = ""                                                                       # photos only
     if reply_to is not None:
         if not isinstance(reply_to, int) or isinstance(reply_to, bool) or not db.one(
                 "SELECT 1 FROM messages WHERE id=? AND channel_id=?", (reply_to, cid)):
             raise ApiError("reply_invalid", 400)
     _check_flood(user, ch, body)
-    return _insert(user, ch, body, reply_to, client_msg_id)
+    return _insert(user, ch, body, reply_to, client_msg_id, attach_ids=ids)
 
 
 def _insert(author: dict | None, ch: dict, body: str, reply_to: int | None, client_msg_id: str | None,
-            meta_extra: dict | None = None) -> tuple[dict, bool]:
+            meta_extra: dict | None = None, attach_ids: list[int] | None = None) -> tuple[dict, bool]:
     res = _resolve_mentions(author, ch, body) if author else {"meta": [], "notify": set(), "broadcast": []}
     meta = dict(meta_extra or {})
     if res["meta"]:
@@ -334,6 +389,11 @@ def _insert(author: dict | None, ch: dict, body: str, reply_to: int | None, clie
                             " VALUES(?,?,?,?,?,?,?)",
                             (ch["id"], author["id"] if author else None, body, reply_to, client_msg_id, clock.iso(),
                              db.dumps(meta))).lastrowid
+            if attach_ids:
+                n = c.execute(f"UPDATE message_attachments SET message_id=? WHERE message_id IS NULL AND id IN "
+                              f"({','.join('?' * len(attach_ids))})", (mid, *attach_ids)).rowcount
+                if n != len(attach_ids):
+                    raise ApiError("attachment_invalid", 400)                           # used by a parallel send: roll back
             if author:
                 _store_mentions(c, mid, ch, author, body, res, set())
                 c.execute("INSERT INTO read_state(user_id, channel_id, last_read_id) VALUES(?,?,?) "
@@ -439,7 +499,10 @@ def delete_message(user: dict, mid: int, reason: str = "", ip: str = "", request
         if kind == "teacher":
             audit.log("message.remove", actor=user, ip=ip, object_kind="message", object_id=mid,
                       challenge_id=ch["challenge_id"], before={"body": m["body"], "author_id": m["author_id"],
-                                                               "channel_id": ch["id"]},
+                                                               "channel_id": ch["id"], "attachments": [
+                                                                   r[0] for r in c.execute(
+                                                                       "SELECT id FROM message_attachments "
+                                                                       "WHERE message_id=? ORDER BY id", (mid,))]},
                       after={"deleted_kind": "teacher"}, reason=reason, request_id=request_id)
         _event(c, ch["id"], mid, "delete")
     return dict(db.one("SELECT * FROM messages WHERE id=?", (mid,)))
@@ -473,10 +536,10 @@ def set_pin(user: dict, mid: int, pinned: bool, ip: str = "", request_id: str | 
 
 
 def toggle_reaction(user: dict, mid: int, kind: Any) -> tuple[bool, dict]:
-    """Returns (now_on, reaction summary for the message). One row per (message, user, kind) (H-13)."""
+    """Returns (now_on, reaction summary for the message). One row per (message, user, emoji) (H-13);
+    at most 20 different emoji on one message."""
     m, ch = _load(user, mid)
-    if kind not in REACTIONS:
-        raise ApiError("reaction_invalid", 400)
+    kind = normalize_reaction(kind)
     if frozen(ch):
         raise ApiError("channel_frozen", 403)
     if m["deleted_kind"]:
@@ -487,9 +550,151 @@ def toggle_reaction(user: dict, mid: int, kind: Any) -> tuple[bool, dict]:
         had = c.execute("DELETE FROM reactions WHERE message_id=? AND user_id=? AND kind=?",
                         (mid, user["id"], kind)).rowcount
         if not had:
+            known = c.execute("SELECT 1 FROM reactions WHERE message_id=? AND kind=?", (mid, kind)).fetchone()
+            if not known and c.execute("SELECT count(DISTINCT kind) FROM reactions WHERE message_id=?",
+                                       (mid,)).fetchone()[0] >= MAX_REACTION_KINDS:
+                raise ApiError("reaction_limit", 409, max=MAX_REACTION_KINDS)
             c.execute("INSERT INTO reactions(message_id, user_id, kind) VALUES(?,?,?)", (mid, user["id"], kind))
         _event(c, ch["id"], mid, "react")
     return (not had), _reactions([mid], user["id"]).get(mid, {})
+
+
+# ------------------------------------------------------------------------------------------- photos (H-28…H-33)
+def upload_photo(user: dict, cid: int, data: bytes, blobs) -> dict:
+    """Normalize one uploaded photo and keep it waiting for the next message (H-28). Same checks as posting:
+    a reader who may not post (muted, locked, read-only, archived) may not upload either."""
+    ch = readable(user, cid)
+    if ch is None:
+        raise not_found()
+    reason = post_block_reason(user, ch)
+    if reason:
+        raise ApiError(reason, 403)
+    m = active_mute(user["id"], cid)
+    if m:
+        raise ApiError("muted", 403, until=m["until"])
+    if len(data) > MAX_PHOTO_BYTES:
+        raise ApiError("photo_too_large", 413, max_mb=MAX_PHOTO_BYTES >> 20)
+    if user["role"] != "teacher" and security.rate_limited(f"photo:{user['id']}", *UPLOAD_LIMIT):
+        raise ApiError("flood", 429, retry_after=10)                                    # H-30 (counts bad files too)
+    from . import images                                                                # lazy: Pillow worker module
+    purge_pending_photos(user["id"])
+    norm = images.normalize(data)                                                       # EXIF, sRGB, no metadata, ≤ 1920 px
+    blob, thumb = blobs.put_bytes(norm.jpeg), blobs.put_bytes(norm.thumb_m)
+    aid = db.insert("INSERT INTO message_attachments(channel_id, uploader_id, blob, thumb_blob, w, h, bytes, created_at) "
+                    "VALUES(?,?,?,?,?,?,?,?)", (cid, user["id"], blob, thumb, norm.w, norm.h, len(norm.jpeg), clock.iso()))
+    return _photo_json({"id": aid, "w": norm.w, "h": norm.h, "bytes": len(norm.jpeg)})
+
+
+def purge_pending_photos(uid: int | None = None) -> int:
+    """Photos never sent with a message vanish after a day (rows only, H-33). Sent photos are never touched."""
+    cut = clock.iso(clock.ts() - PENDING_KEEP_S)
+    q, args = "DELETE FROM message_attachments WHERE message_id IS NULL AND created_at<?", [cut]
+    if uid is not None:
+        q, args = q + " AND uploader_id=?", [cut, uid]
+    return db.run(q, tuple(args))
+
+
+def _photo_json(r) -> dict:
+    return {"id": r["id"], "w": r["w"], "h": r["h"], "bytes": r["bytes"],
+            "url": f"/api/attachments/{r['id']}/full", "thumb": f"/api/attachments/{r['id']}/thumb"}
+
+
+def attachment_blob(user: dict, aid: int, kind: str) -> tuple[str, str]:
+    """(blob digest, content type) when `user` may see this photo, else raises 404 (H-31, S-05).
+    Visible: to readers of the channel once the message is sent and not removed; to the uploader while it waits."""
+    r = db.one("SELECT a.*, m.deleted_kind FROM message_attachments a LEFT JOIN messages m ON m.id=a.message_id "
+               "WHERE a.id=?", (aid,))
+    if r is None or kind not in ("full", "thumb"):
+        raise not_found()
+    if r["message_id"] is None:
+        if r["uploader_id"] != user["id"] or readable(user, r["channel_id"]) is None:
+            raise not_found()
+    elif r["deleted_kind"] or readable(user, r["channel_id"]) is None:
+        raise not_found()                                                               # removed with its message
+    return (r["blob"], "image/jpeg") if kind == "full" else (r["thumb_blob"], "image/webp")
+
+
+def members(user: dict, cid: int) -> list[dict]:
+    """People who can read the channel, for the right-hand list (H-32). Muted marker is for the teacher only."""
+    ch = readable(user, cid)
+    if ch is None:
+        raise not_found()
+    ids = {uid for uid, _ in reader_ids(ch)}
+    users = users_for(ids)
+    muted = set()
+    if user["role"] == "teacher":
+        muted = {r[0] for r in db.all("SELECT user_id FROM mutes WHERE lifted_at IS NULL AND (channel_id IS NULL OR "
+                                      "channel_id=?) AND (until IS NULL OR until>?)", (cid, clock.iso()))}
+    out = [{"id": u["id"], "nickname": u["nickname"], "role": u["role"], "avatar": u["avatar"],
+            "muted": u["id"] in muted} for u in users.values() if not u["inactive"]]
+    return sorted(out, key=lambda u: (u["nickname"].lower(), u["id"]))
+
+
+# ------------------------------------------------------------------------------------------- search (H-34)
+def _fold(s: str) -> str:
+    return unicodedata.normalize("NFC", s).casefold()
+
+
+def search(user: dict, q: Any, *, channel_id: int | None = None, from_id: int | None = None, has_photo: bool = False,
+           before: int | None = None) -> dict:
+    """Search messages of the channels `user` may read now (H-34). Newest first, 25 per page, `before` pages back.
+    Deleted messages (author or teacher) and automatic messages are never found. Matching is a case-insensitive
+    substring after NFC + casefold, done in Python so every alphabet works; for plain ASCII queries a LIKE prefilter
+    (wildcards escaped, so % and _ are literal) keeps the scan small. No FTS: classroom scale."""
+    if not isinstance(q, str):
+        raise ApiError("search_query", 400)
+    q = q.strip()
+    if (q or not (from_id or has_photo)) and not SEARCH_LEN[0] <= len(q) <= SEARCH_LEN[1]:
+        raise ApiError("search_query", 400, min=SEARCH_LEN[0], max=SEARCH_LEN[1])
+    if channel_id is not None:
+        if readable(user, channel_id) is None:
+            raise not_found()                                                           # S-05
+        ids = [channel_id]
+    else:
+        ids = [c["id"] for c in readable_channels(user)]
+    if security.rate_limited(f"search:{user['id']}", *SEARCH_LIMIT):
+        raise ApiError("search_rate", 429, retry_after=10)
+    names = {}
+    if not ids:
+        return {"results": [], "users": {}, "more": False}
+    needle = _fold(q)
+    base = (f"SELECT * FROM messages m WHERE m.channel_id IN ({','.join('?' * len(ids))}) AND m.deleted_kind IS NULL "
+            "AND m.author_id IS NOT NULL AND m.id<?")
+    extra, args = "", []
+    if from_id:
+        extra += " AND m.author_id=?"
+        args.append(from_id)
+    if has_photo:
+        extra += " AND EXISTS (SELECT 1 FROM message_attachments a WHERE a.message_id=m.id)"
+    if q and q.isascii():
+        esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        # LIKE only narrows plain-ASCII bodies; a body with any non-ASCII letter always goes on to the casefold
+        # check, so "strasse" still finds "Straße" (casefold can turn one letter into two).
+        extra += " AND (m.body LIKE ? ESCAPE '\\' OR m.body GLOB ?)"
+        args += [f"%{esc}%", "*[^\x01-\x7f]*"]
+    cursor = before if isinstance(before, int) and before > 0 else 1 << 62
+    found: list[dict] = []
+    more = False
+    while len(found) <= SEARCH_PAGE:
+        rows = db.all(base + extra + " ORDER BY m.id DESC LIMIT 500", (*ids, cursor, *args))
+        if not rows:
+            break
+        for r in rows:
+            cursor = r["id"]
+            if not needle or needle in _fold(r["body"]):
+                found.append(dict(r))
+                if len(found) > SEARCH_PAGE:
+                    break
+        if len(rows) < 500:
+            break
+    if len(found) > SEARCH_PAGE:
+        more, found = True, found[:SEARCH_PAGE]
+    msgs, users = render(found, user)
+    for c in db.all(f"SELECT id, name FROM channels WHERE id IN ({','.join('?' * len(ids))})", tuple(ids)):
+        names[c["id"]] = c["name"]
+    for m in msgs:
+        m["channel_name"] = names.get(m["channel_id"], "")
+    return {"results": msgs, "users": users, "more": more}
 
 
 # ------------------------------------------------------------------------------------------- read state
@@ -564,6 +769,10 @@ def render(rows: list[dict], viewer: dict) -> tuple[list[dict], dict[int, dict]]
     ids = [r["id"] for r in rows]
     marks = ",".join("?" * len(ids))
     reacts = _reactions(ids, viewer["id"])
+    photos: dict[int, list[dict]] = {}
+    for a in db.all(f"SELECT id, message_id, w, h, bytes FROM message_attachments WHERE message_id IN ({marks}) "
+                    f"ORDER BY id", tuple(ids)):
+        photos.setdefault(a["message_id"], []).append(_photo_json(a))
     me = {r[0] for r in db.all(f"SELECT message_id FROM mentions WHERE user_id=? AND message_id IN ({marks})",
                                (viewer["id"], *ids))}
     reply_ids = list({r["reply_to"] for r in rows if r["reply_to"]})
@@ -583,7 +792,8 @@ def render(rows: list[dict], viewer: dict) -> tuple[list[dict], dict[int, dict]]
              "broadcast": meta.get("broadcast", []), "mentions_me": r["id"] in me,
              "reply_to": None if not r["reply_to"] else replies.get(
                  r["reply_to"], {"id": r["reply_to"], "author_id": None, "deleted": True, "snippet": ""}),
-             "reactions": reacts.get(r["id"], {})}
+             "reactions": reacts.get(r["id"], {}),
+             "attachments": [] if r["deleted_kind"] else photos.get(r["id"], [])}      # a removed message hides its photos (H-31)
         if r["author_id"] == viewer["id"]:
             d["client_msg_id"] = r["client_msg_id"]
         if r["deleted_kind"]:

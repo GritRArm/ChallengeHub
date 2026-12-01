@@ -19,7 +19,7 @@ log = logging.getLogger("chub.bg")
 
 def _housekeeping(app) -> None:
     """Hourly cleanup: sessions, stale sign-ups (P-20), GT tmp files (D-31), quarantined/rejected uploads after
-    30 days (V-11), and resume of imports interrupted by a restart (D-30)."""
+    30 days (V-11), unsent chat photos after a day (H-33), and resume of imports interrupted by a restart (D-30)."""
     stop = app.state.stop
     first = True
     while first or not stop.wait(3600):
@@ -30,6 +30,8 @@ def _housekeeping(app) -> None:
             from .gt import store as gt_store, yolo_io
             gt_store.clean_tmp(app.state.cfg.path("tmp"))
             gt_store.purge_expired(app.state.blobs)
+            from . import channel
+            channel.purge_pending_photos()                     # H-33: chat photos never sent, after a day
             for imp in yolo_io.stuck_imports():
                 try:
                     yolo_io.commit(imp, None, cfg=app.state.cfg, blobs=app.state.blobs, actor=None)

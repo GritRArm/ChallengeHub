@@ -28,7 +28,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from .. import app_state, audit, avatars, challenges, channel, clock, commits, db, entrants, groups, integrity, jobs
+from .. import app_state, audit, avatars, challenges, channel, clock, commits, db, entrants, groups, integrity, jobs, library
 from .. import runslots, scheduler, users
 from ..gt import contrib, store as gt_store
 from . import sim
@@ -221,6 +221,20 @@ class Demo:
                            note="Photo from the school canteen", batch_id=f"demo{k // 3}", tmp_dir=self.cfg.path("tmp"))
         self.log("images: labeled + 6 waiting for review + 8 validator contributions in the inbox")
 
+    def library_demo(self) -> None:
+        """Image library demo (D-49...): two folders of photos plus some unsorted, unlabeled ones."""
+        raw = []
+        for _ in range(10):                                                  # photos with no labels at all
+            img, _b = scene(self.scene_i)
+            self.scene_i += 1
+            res = gt_store.ingest_image(app_state.blobs(), _jpeg(img), source="teacher", actor_id=self.teacher["id"],
+                                        orig_name=f"IMG_{2040 + self.scene_i}.jpg", tmp_dir=self.cfg.path("tmp"))
+            raw.append(res.image_id)
+        fruit, kitchen = (library.create_folder(n, self.teacher)["folder_id"] for n in ("Fruit photos", "Kitchen set"))
+        library.add_to_folder(fruit, raw[:4] + self.images(4), self.teacher)
+        library.add_to_folder(kitchen, raw[4:6] + self.images(2, review=False), self.teacher)
+        self.log("library: 2 folders (Fruit photos, Kitchen set) and 4 unsorted photos")
+
     # ------------------------------------------------------------------------------------------ challenges
     def challenge(self, slug: str, title: str, settings: dict, *, mode="individual", visibility="private",
                   end_in_h: float = 48, spec: str = "") -> dict:
@@ -282,6 +296,7 @@ class Demo:
                  "## Scoring\nSN44 style: 0.6 × mAP50 + 0.4 × FP score, then minus θ = 40. Speed limit 200 ms per image (p95).\n"))
         self.pools(fruit, 8, 72, 36)
         self.gt_extra()
+        self.library_demo()
         challenges.open_now(self.teacher, fruit["id"])
         fruit = challenges.get(fruit["id"])
         roster = [s for s in STUDENTS if s[0] not in ("Yuna", "Tom", "Chloe", "Hugo", "Nora", "Felix", "Lina", "Ben")]

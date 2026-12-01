@@ -228,90 +228,112 @@ def test_reset_password_shows_temp_password_once(teacher, hub):
     expect(pw).to_have_count(0)
 
 
-# ------------------------------------------------------------------------------------------------ data: upload, label, review
+# ------------------------------------------------------------------------------------------------ library: upload, label, review
+def open_window(teacher, iid: int, folder: str = "all"):
+    """The labeling window over the library, opened at one picture."""
+    p = teacher.go(f"/images?f={folder}&label={iid}", ".lm canvas.fg")
+    p.wait_for_selector(".lm .ph", state="detached")
+    p.wait_for_timeout(450)                                          # let the canvas settle to its real size
+    return p
+
+
+def fit_map(p, w=480, h=320):
+    """Page coordinates of image fractions while the whole picture fits the window."""
+    b = p.locator(".lm canvas.fg").bounding_box()
+    s = min(b["width"] / w, b["height"] / h)
+    ox, oy = b["x"] + (b["width"] - w * s) / 2, b["y"] + (b["height"] - h * s) / 2
+    return lambda nx, ny: (ox + nx * w * s, oy + ny * h * s)
+
+
+def drag(p, a, b):
+    p.mouse.move(*a)
+    p.mouse.down()
+    p.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, steps=4)
+    p.mouse.move(*b, steps=4)
+    p.mouse.up()
+
+
+def n_boxes(p) -> int:
+    return int(re.search(r"\d+", p.locator(".lm canvas.fg").get_attribute("aria-label")).group())
+
+
 def test_upload_label_and_review_an_image(teacher, hub):
-    p = teacher.go("/c/fruit/data/upload", ".t-drop")
-    teacher.shot("upload_empty", full=False)
+    p = teacher.go("/images", ".empty")
+    teacher.shot("library_empty", full=False)
+    p.get_by_role("button", name="Upload photos").first.click()
+    dlg = p.get_by_role("dialog", name="Upload photos")
     files = [{"name": f"p{i}.png", "mimeType": "image/png", "buffer": pic(i)} for i in range(1, 5)]
-    p.set_input_files("input[type=file]", files)
-    expect(p.locator(".t-list .chip.ok", has_text="New")).to_have_count(4, timeout=15000)
+    dlg.locator("input[type=file]").set_input_files(files)
+    expect(dlg.locator(".t-list .chip.ok", has_text="New")).to_have_count(4, timeout=15000)
     # the same picture again is reported as a duplicate, not stored twice
-    p.set_input_files("input[type=file]", [files[0]])
-    expect(p.locator(".chip.grey", has_text="Same as")).to_have_count(1, timeout=10000)
+    dlg.locator("input[type=file]").set_input_files([files[0]])
+    expect(dlg.locator(".chip.grey", has_text="Same as")).to_have_count(1, timeout=10000)
     teacher.shot("upload_done")
-    p.get_by_role("link", name="Label").first.click()
-    p.wait_for_selector("canvas")
-    p.wait_for_function("document.querySelector('.cv canvas').width > 100")
-    iid = int(re.search(r"/label/(\d+)", p.url).group(1))
+    dlg.get_by_role("button", name="Done").click()
+    expect(p.locator(".tile")).to_have_count(4)
+    p.locator(".tile .main").first.click()                           # nothing selected: a click opens the labeling window
+    p.wait_for_selector(".lm canvas.fg")
+    p.wait_for_selector(".lm .ph", state="detached")
+    p.wait_for_timeout(450)
+    iid = int(re.search(r"label=(\d+)", p.url).group(1))
     hub.ids["first_image"] = iid
 
-    cv = p.locator(".cv canvas")
-    p.wait_for_timeout(400)                                          # let the canvas settle to its real size
-
-    def drag(x1, y1, x2, y2):
-        box = cv.bounding_box()
-        p.mouse.move(box["x"] + x1 * box["width"], box["y"] + y1 * box["height"])
-        p.mouse.down()
-        p.mouse.move(box["x"] + (x1 + x2) / 2 * box["width"], box["y"] + (y1 + y2) / 2 * box["height"], steps=4)
-        p.mouse.move(box["x"] + x2 * box["width"], box["y"] + y2 * box["height"], steps=4)
-        p.mouse.up()
-
-    drag(0.30, 0.30, 0.50, 0.55)                                     # class 1 (apple)
-    expect(p.locator(".bl li")).to_have_count(1)
+    m = fit_map(p)
+    drag(p, m(0.30, 0.30), m(0.50, 0.55))                            # class 1 (apple)
+    assert n_boxes(p) == 1
     p.keyboard.press("2")                                            # class key 2 -> pear (also re-classes the selected box)
-    assert p.locator(".bl li select").first.input_value() == "pear"
+    p.keyboard.press("Control+s")
+    expect(p.locator(".toast", has_text="Saved").first).to_be_visible()
+    assert hub.api("GET", f"/api/gt/images/{iid}/labels")["head"]["boxes"][0]["k"] == "pear"
     p.keyboard.press("1")
-    drag(0.55, 0.30, 0.75, 0.70)
-    expect(p.locator(".bl li")).to_have_count(2)
+    drag(p, m(0.55, 0.30), m(0.75, 0.70))
+    assert n_boxes(p) == 2
     p.keyboard.press("Control+z")
-    expect(p.locator(".bl li")).to_have_count(1)
+    assert n_boxes(p) == 1
     p.keyboard.press("Control+Shift+z")
-    expect(p.locator(".bl li")).to_have_count(2)
-    # move the selected box by keyboard and delete a box by its button
-    p.keyboard.press("ArrowRight")
+    assert n_boxes(p) == 2
     teacher.shot("label")
     teacher.no_hscroll()
-    p.get_by_role("button", name="Review", exact=True).click()
+    p.keyboard.press("Enter")                                        # approve (and go to the next picture)
     expect(p.locator(".toast", has_text="reviewed").first).to_be_visible()
-    expect(p.locator(".chip.ok", has_text="Reviewed").first).to_be_visible()
     img = hub.api("GET", f"/api/gt/images/{iid}")["image"]
     assert img["status"] == "accepted" and img["n_boxes"] == 2
     labels = hub.api("GET", f"/api/gt/images/{iid}/labels")
-    assert labels["reviewed"]["version"] == 1 and len(labels["reviewed"]["boxes"]) == 2
+    assert labels["reviewed"]["version"] == 2 and len(labels["reviewed"]["boxes"]) == 2
+    assert [b["k"] for b in labels["reviewed"]["boxes"]] == ["pear", "apple"]
+    p.keyboard.press("Escape")                                       # the tile behind the window now says Reviewed
+    expect(p.locator(f".tile:has(img) .chip.ok", has_text="Reviewed").first).to_be_visible()
 
 
 def test_label_conflict_shows_merge_dialog(teacher, hub):
     iid = hub.ids["first_image"]
-    p = teacher.go(f"/c/fruit/data/label/{iid}", ".cv canvas")
-    p.wait_for_function("document.querySelector('.cv canvas').width > 100")
-    # someone else saves version 2 while this page is open
+    p = open_window(teacher, iid)
+    # someone else saves a new version while this window is open
     other = hub.api("GET", f"/api/gt/images/{iid}/labels")["head"]
     r = hub.t.post(f"/api/gt/images/{iid}/labels", json={"boxes": other["boxes"][:1], "base_version": other["version"], "challenge_id": hub.ids["fruit"]})
     assert r.status_code == 201
-    p.keyboard.press("Delete")                                       # nothing selected: no-op; delete the first box from the list
-    p.locator(".bl li").first.get_by_role("button", name=re.compile("Delete box")).click()
+    m = fit_map(p)
+    p.mouse.click(*m(0.4, 0.4), button="right")                      # right-click deletes the box under the cursor
+    assert n_boxes(p) == 1
     p.keyboard.press("Control+s")
-    dlg = p.get_by_role("dialog")
+    dlg = p.get_by_role("dialog", name="Someone saved first")
     expect(dlg).to_contain_text("Someone saved first")
     teacher.shot("label_conflict", full=False)
     dlg.get_by_role("button", name="Keep mine as new version").click()
     expect(p.locator(".toast", has_text="new version").first).to_be_visible()
     versions = hub.api("GET", f"/api/gt/images/{iid}/labels")["versions"]
-    assert [v["version"] for v in versions] == [1, 2, 3]
+    assert [v["version"] for v in versions] == [1, 2, 3, 4]
 
 
 def test_unsaved_boxes_survive_in_a_local_draft(teacher, hub):
     iid = hub.ids["first_image"]
-    p = teacher.go(f"/c/fruit/data/label/{iid}", ".cv canvas")
-    p.wait_for_function("document.querySelector('.cv canvas').width > 100")
-    box = p.locator(".cv canvas").bounding_box()
-    p.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.1)
-    p.mouse.down()
-    p.mouse.move(box["x"] + box["width"] * 0.25, box["y"] + box["height"] * 0.3, steps=5)
-    p.mouse.up()
-    expect(p.locator(".chip.wait", has_text="Unsaved")).to_be_visible()
+    p = open_window(teacher, iid)
+    m = fit_map(p)
+    drag(p, m(0.05, 0.05), m(0.25, 0.25))
+    expect(p.locator(".lm .top .chip.wait", has_text="Unsaved")).to_be_visible()
     p.wait_for_timeout(5600)                                         # draft is written every 5 s
     assert p.evaluate(f"localStorage.getItem('chub.draft.{iid}')")
+    p.on("dialog", lambda d: d.accept())                             # the "leave this page?" question
     p.reload(wait_until="networkidle")
     expect(p.get_by_role("button", name="Restore")).to_be_visible()
 
@@ -324,6 +346,13 @@ def _label_via_api(hub: Hub, iid: int):
     return r
 
 
+def send_bar(p, challenge: str, pool: str):
+    bar = p.get_by_role("toolbar", name="Selected images")
+    bar.get_by_label("Challenge").select_option(challenge)
+    bar.get_by_label("Pool").select_option(pool)
+    bar.get_by_role("button", name="Send", exact=True).click()
+
+
 def test_pools_assign_and_guard(teacher, hub):
     from hub import db
     ids = [r["id"] for r in db.all("SELECT id FROM images WHERE status<>'purged' ORDER BY id")]
@@ -331,39 +360,32 @@ def test_pools_assign_and_guard(teacher, hub):
     for iid in ids:
         if iid != hub.ids["first_image"]:
             _label_via_api(hub, iid)
-    p = teacher.go("/c/fruit/data/pools", ".cols")
-    teacher.shot("pools_before")
-    expect(p.locator(".t-list.wl, li.wl").first).to_be_visible()      # warnings: final empty etc.
-    # add the four accepted images to the live pool from the "add" section
-    add = p.locator("section", has_text="Accepted images not in a pool")
-    add.locator("li input[type=checkbox]").nth(0).check()
-    add.locator("li input[type=checkbox]").nth(1).check()
-    add.locator("li input[type=checkbox]").nth(2).check()
-    add.locator("li input[type=checkbox]").nth(3).check()
-    add.locator("select").select_option("live")
-    add.get_by_role("button", name="Put in pool").click()
-    expect(p.locator(".toast", has_text="now in Live").first).to_be_visible()
-    expect(p.locator(".col-live .big")).to_have_text("4")
-    # guard: moving to final works for unused images, but a second assign to final after finalize would be locked; here try a
-    # missing-reviewed image through the API to see the guard text in the UI is not needed: check the pool summary numbers.
+    p = teacher.go("/images?f=all", ".tile")
+    teacher.shot("library_before")
+    p.keyboard.press("Control+a")                                    # all four accepted pictures
+    expect(p.get_by_role("toolbar", name="Selected images")).to_contain_text("4 selected")
+    send_bar(p, "fruit", "live")
+    expect(p.locator(".toast", has_text="sent to").first).to_be_visible()
     s = hub.api("GET", f"/api/gt/pools/{hub.ids['fruit']}")
     assert s["splits"]["live"]["usable"] == 4
-    teacher.shot("pools_after")
+    p.locator("nav[aria-label=Folders] button[data-drop='p:fruit:live']").click()
+    expect(p.locator(".tile")).to_have_count(4)
+    expect(p.locator(".pi")).to_contain_text("Live · 4 usable")        # the pool strip: usable counts and warnings
+    teacher.shot("library_after")
     teacher.no_hscroll()
 
 
-def test_images_list_filters_and_bulk_to_pool(teacher, hub):
-    p = teacher.go("/c/fruit/data", "ul li .ph")
-    teacher.shot("images")
-    assert p.locator("ul li .ph").count() == 4
-    p.get_by_role("combobox", name="Status").select_option("accepted")
-    expect(p.locator("ul li .ph")).to_have_count(4)
-    p.get_by_role("combobox", name="Status").select_option("inbox")
+def test_library_filters_and_search(teacher, hub):
+    p = teacher.go("/images?f=all", ".tile")
+    assert p.locator(".tile").count() == 4
+    p.get_by_role("button", name=re.compile(r"^Reviewed")).click()
+    expect(p.locator(".tile")).to_have_count(4)
+    p.get_by_role("button", name=re.compile(r"^Not labeled")).click()
     expect(p.get_by_text("Nothing matches")).to_be_visible()
     teacher.no_hscroll()
 
 
-# ------------------------------------------------------------------------------------------------ data: YOLO import
+# ------------------------------------------------------------------------------------------------ library: YOLO import
 def yolo_zip() -> bytes:
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
@@ -377,46 +399,51 @@ def yolo_zip() -> bytes:
 
 
 def test_yolo_import_with_class_mapping(teacher, hub):
-    p = teacher.go("/c/fruit/data/import", ".t-drop")
-    p.set_input_files("input[type=file]", {"name": "fruits.zip", "mimeType": "application/zip", "buffer": yolo_zip()})
-    p.get_by_role("button", name="Read the zip").click()
-    p.wait_for_selector("text=Check the report and match classes")
-    expect(p.locator(".t-tile", has_text="Without labels").locator("b")).to_have_text("1")
-    expect(p.locator(".t-tile", has_text="Labels without image").locator("b")).to_have_text("1")
-    selects = p.locator("ul[aria-label=Classes] select")
+    p = teacher.go("/images?f=all", ".tile")
+    p.get_by_role("button", name="Import YOLO zip").click()
+    dlg = p.get_by_role("dialog", name="Import a YOLO zip")
+    dlg.get_by_label("Match classes of").select_option("fruit")
+    dlg.locator("input[type=file]").set_input_files({"name": "fruits.zip", "mimeType": "application/zip", "buffer": yolo_zip()})
+    dlg.get_by_role("button", name="Read the zip").click()
+    dlg.get_by_text("Check the report and match classes").wait_for()
+    expect(dlg.locator(".t-tile", has_text="Without labels").locator("b")).to_have_text("1")
+    expect(dlg.locator(".t-tile", has_text="Labels without image").locator("b")).to_have_text("1")
+    selects = dlg.locator("ul[aria-label=Classes] select")
     assert selects.count() == 3
     assert selects.nth(0).input_value() == "apple"                    # "Apple" matched by name
     assert selects.nth(1).input_value() == "pear"
     assert selects.nth(2).input_value() == ""                         # banana is not a class here: left out by default
     teacher.shot("import_report")
-    p.get_by_role("button", name=re.compile("Import \\d+ images")).click()
-    p.wait_for_selector("text=Imported", timeout=20000)
-    expect(p.locator(".t-tile", has_text="New").locator("b")).to_have_text("4")
+    dlg.get_by_role("button", name=re.compile("Import \\d+ images")).click()
+    dlg.get_by_role("heading", name="Imported").wait_for(timeout=20000)
+    expect(dlg.locator(".t-tile", has_text="New").locator("b")).to_have_text("4")
     teacher.shot("import_done")
     from hub import db
     assert db.scalar("SELECT count(*) FROM images WHERE source='import'") == 4
     assert db.scalar("SELECT count(*) FROM labels l JOIN images i ON i.id=l.image_id WHERE i.source='import'") == 3
+    dlg.get_by_role("button", name=re.compile("review", re.I)).click()
+    expect(p.locator(".tile")).to_have_count(8, timeout=10000)        # the four imported pictures joined the library
     teacher.no_hscroll()
 
 
-# ------------------------------------------------------------------------------------------------ inbox
-def test_inbox_accept_and_reject_with_reason(teacher, hub):
+# ------------------------------------------------------------------------------------------------ library: validator photos
+def test_validator_photos_accept_and_reject_with_reason(teacher, hub):
     vid = make_student(hub, "valid1", "Valid1", role="validator")
     v = httpx.Client(base_url=hub.base, headers={"X-CHUB": "1"})
     assert v.post("/api/login", json={"username": "valid1", "password": PW}).status_code == 200
     for i in (31, 32):
         r = v.post(f"/api/gt/contributions?name=c{i}.png&consent=1&note=street", content=pic(i))
         assert r.status_code == 201, r.text
-    p = teacher.go("/c/fruit/data/inbox", ".card")
-    teacher.shot("inbox")
-    assert p.locator(".card").count() == 2
-    p.locator(".card").first.get_by_role("button", name="Accept").click()
+    p = teacher.go("/images?f=validator", ".tile")
+    teacher.shot("validator_photos")
+    assert p.locator(".tile").count() == 2
+    p.locator(".tile").first.get_by_role("button", name="Accept").click()
     expect(p.locator(".toast", has_text="decided").first).to_be_visible()
-    p.locator(".card").first.get_by_role("button", name="Reject").click()
+    p.locator(".tile").first.get_by_role("button", name="Reject").click()
     dlg = p.get_by_role("dialog")
     dlg.get_by_label("Reason").fill("blurry")
     dlg.get_by_role("button", name="Reject").click()
-    expect(p.get_by_text("Nothing waiting")).to_be_visible()
+    expect(p.get_by_text("No validator photos waiting")).to_be_visible()
     rows = hub.api("GET", "/api/gt/inbox?state=rejected")["items"]
     assert len(rows) == 1
 
@@ -432,11 +459,11 @@ def test_model_prelabel_needs_a_person_to_save(teacher, hub):
     from hub.gt import store
     iid = _upload(hub, pic(41), "pre.png")["image_id"]
     store.save_prelabel(iid, [{"k": "apple", "x1": 0.2, "y1": 0.2, "x2": 0.5, "y2": 0.6}], challenge_id=hub.ids["fruit"])
-    p = teacher.go(f"/c/fruit/data/label/{iid}", ".cv canvas")
-    expect(p.locator(".chip", has_text="Model pre-label").first).to_be_visible()
-    assert p.locator(".bl li").count() == 1
+    p = open_window(teacher, iid, "c:fruit")
+    expect(p.locator(".lm .chip", has_text="Model pre-label").first).to_be_visible()
+    assert n_boxes(p) == 1
     teacher.shot("label_prelabel", full=False)
-    p.get_by_role("button", name="Review", exact=True).click()                 # saving as a person is what makes it count
+    p.get_by_role("button", name=re.compile("^Approve")).click()     # saving as a person is what makes it count
     expect(p.locator(".toast", has_text="reviewed").first).to_be_visible()
     head = hub.api("GET", f"/api/gt/images/{iid}/labels")["head"]
     assert head["author_kind"] == "person" and head["status"] == "reviewed" and head["version"] == 1
@@ -445,7 +472,8 @@ def test_model_prelabel_needs_a_person_to_save(teacher, hub):
 def test_revert_to_an_older_version_makes_a_new_one(teacher, hub):
     iid = hub.ids["first_image"]
     before = len(hub.api("GET", f"/api/gt/images/{iid}/labels")["versions"])
-    p = teacher.go(f"/c/fruit/data/label/{iid}", ".cv canvas")
+    p = open_window(teacher, iid)
+    p.keyboard.press("i")                                            # the side panel with the versions
     row = p.locator("section", has_text="Versions").locator("li", has_text="v1")
     row.get_by_role("button", name="Use").click()
     expect(p.locator(".toast", has_text="newest version").first).to_be_visible()
@@ -461,16 +489,16 @@ def test_pool_guard_explains_near_duplicates_and_lets_you_acknowledge(teacher, h
     assert r["created"] and r["near"], r                                      # reported as a look-alike on upload
     twin = r["image_id"]
     _label_via_api(hub, twin)
-    p = teacher.go("/c/fruit/data/pools", ".cols")
-    add = p.locator("section", has_text="Accepted images not in a pool")
-    add.get_by_label(f"Select image {twin}").check()
-    add.locator("select").select_option("final")
-    add.get_by_role("button", name="Put in pool").click()
-    guard = p.get_by_role("alert").filter(has_text="cannot go into this pool")
+    p = teacher.go("/images?f=all", ".tile")
+    p.fill("input[type=search]", "near.jpg")
+    expect(p.locator(".tile")).to_have_count(1)
+    p.locator(".tile .chk").first.click()
+    send_bar(p, "fruit", "final")
+    guard = p.get_by_role("dialog", name=re.compile("cannot go into this pool"))
     expect(guard).to_contain_text("Near-duplicates are in another pool")
     teacher.shot("pools_guard")
     guard.get_by_role("button", name="Keep them apart anyway").click()
-    expect(p.locator(".toast", has_text="now in Final").first).to_be_visible()
+    expect(p.locator(".toast", has_text="sent to").first).to_be_visible()
     assert hub.api("GET", f"/api/gt/pools/{hub.ids['fruit']}")["splits"]["final"]["usable"] == 1
 
 
@@ -661,9 +689,9 @@ def test_tiebreak_and_code_public_screens_load(teacher, hub):
 
 # ------------------------------------------------------------------------------------------------ looks
 PAGES = [
-    ("images", "/c/fruit/data", "ul li .ph"), ("pools", "/c/fruit/data/pools", ".cols"), ("import", "/c/fruit/data/import", ".t-drop"),
+    ("library", "/images?f=all", ".tile"), ("unsorted", "/images?f=unsorted", ".tile, .empty"), ("export", "/c/fruit/data/export", ".t-card"),
     ("groups", "/c/teams/groups", ".lay"), ("users", "/c/fruit/admin", ".u, .empty"), ("health", "/c/fruit/admin/health", ".t-tiles"),
-    ("audit", "/c/fruit/admin/audit", ".t-table"), ("label", None, ".cv canvas"),
+    ("audit", "/c/fruit/admin/audit", ".t-table"), ("label", None, ".lm canvas.fg"),
 ]
 
 
@@ -673,10 +701,10 @@ def test_screens_in_two_themes_and_two_widths(browser, hub, width, theme):
     s = Session(browser, hub, width=width, theme=theme)
     try:
         for name, path, sel in PAGES:
-            path = path or f"/c/fruit/data/label/{hub.ids['first_image']}"
+            path = path or f"/images?f=all&label={hub.ids['first_image']}"
             s.go(path, sel)
             if name == "label":
-                s.page.wait_for_function("document.querySelector('.cv canvas').width > 100")
+                s.page.wait_for_selector(".lm .ph", state="detached")
             s.no_hscroll()
             s.shot(f"look_{name}")
         assert not [e for e in s.errors if "ResizeObserver" not in e], s.errors
@@ -688,7 +716,7 @@ def test_screens_in_two_themes_and_two_widths(browser, hub, width, theme):
 def test_every_teacher_text_key_exists():
     texts = {**json.loads((ROOT / "static/texts/en.json").read_text()), **json.loads((ROOT / "static/texts/en.teacher.json").read_text())}
     missing = set()
-    files = [f for d in ("views/teacher", "views/data", "views/validator", "lib/components/teacher") for f in (ROOT / "web/src" / d).rglob("*.svelte")]
+    files = [f for d in ("views/teacher", "views/data", "views/validator", "views/library", "lib/components/teacher") for f in (ROOT / "web/src" / d).rglob("*.svelte")]
     for f in files:
         for m in re.finditer(r"\btt?\(\s*'([^'$]+)'", f.read_text()):
             if m.group(1) not in texts and not m.group(1).endswith("."):

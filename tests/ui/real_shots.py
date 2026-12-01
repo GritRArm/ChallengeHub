@@ -62,8 +62,7 @@ def main():
                     S("eval", "minsu", f"/c/{SLUG}/evals/10", wait=".tile img")
                     S("control", seed_demo.TEACHER[0], f"/c/{SLUG}/control", wait=".f", pw=seed_demo.TEACHER[1],
                       act=lambda pg: pg.fill("#f-interval_min", "20"))
-                    S("chat", "minsu", f"/c/{SLUG}/board", wait=".row .c",
-                      act=lambda pg: (pg.click("button[aria-label='Chat']") if w >= 1024 and pg.locator(".chat").count() == 0 else None if w >= 1024 else pg.click("nav.bar >> text=Chat"), pg.wait_for_selector(".msg")))
+                    S("chat", "minsu", "/chat", wait=".chat .msg")
                     S("model", "minsu", f"/c/{SLUG}/model", wait=".br")
                     S("commit_dialog", "minsu", f"/c/{SLUG}/model", wait=".br", act=lambda pg: pg.click(".br:has-text('tiny-model') button.primary"))
                     S("challenge", "minsu", f"/c/{SLUG}", wait=".spec h2")

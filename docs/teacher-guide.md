@@ -24,50 +24,88 @@ This is the day-to-day guide. Installing is in `docs/offline-install.md`. Changi
 - A graduated student who signs up as a validator: approve them with the role **Validator**.
 - Forgotten password: **Users › Reset password**. A temporary password is shown once. There is no email.
 
+## The tabs
+
+**Home** (what needs you) · **Board** · **Chat** · **Images** (all photos and labels) · **Control** (the
+selected challenge). **Groups** appears only when the challenge is in group mode. Admin pages (people, classes,
+Gogs, site, health, audit) and the integrity tools (code, flags, ties, notes, re-run) are in **Control › More
+tools**; Admin is also in your account menu (top right).
+
+## Images: upload, label, review, send
+
+1. **Images › Upload** (photos) or **Import** (a YOLO zip). New photos land in **Unsorted**. Make your own
+   folders on the left (**+ New folder**) and drag images onto them.
+2. **Select images easily:** click the round check on a photo; once one is selected, a click anywhere on a
+   photo adds it. Drag a rectangle over many, Shift+click for a range, Ctrl+A for all.
+3. **Label:** with nothing selected, click a photo. The labeling window opens over the library:
+
+   | Key / mouse | Does |
+   |---|---|
+   | 1–9 | pick the class (the crosshair takes its colour) |
+   | drag | draw a new box (also on top of other boxes) |
+   | the 9 points of the selected box | move a corner or edge; a point near the cursor lights up and catches |
+   | right-click a box | delete it |
+   | Ctrl+Z / Ctrl+Y | undo / redo |
+   | ← → | previous / next image |
+   | mouse wheel | zoom at the cursor; Space+drag or the middle button moves the view |
+   | Enter | approve (reviewed) and go to the next image |
+   | I | side panel: box list, warnings, versions, pre-label with a model |
+   | Ctrl+D | copy the boxes of the previous image |
+
+   Only **reviewed** images can be used in a challenge.
+4. **Send to a challenge:** select reviewed images › **Send to** › a challenge pool (**Sample**, **Live** or
+   **Final**), or drag them onto the pool in the folder list. Each challenge has its own folder with the three
+   pools inside. Near-duplicate photos always stay together; images that were already shown never go to Final.
+5. **Validator photos** is the inbox of images from validators: review them there.
+
 ## Make a challenge
 
-1. **New challenge** (challenge switcher at the top › New challenge, or Challenges › New challenge).
-   Give it a title; the short name (for example `fruit-2026`) is made from it. Start **empty**, or
-   **copy** an earlier challenge: spec, classes, repo names and all settings are copied; dates, entrants,
-   groups, image pools and evals are not. Pick **individual** or **group** mode.
-2. **Control panel › About:** the spec text students read (Markdown), the **classes** one per line in
-   order (line 1 = class id 0; write `key = Name` for a display name) and the repo name. Classes lock
-   when the challenge opens. **Period:** set the end time.
-3. **Data › Upload** or **Data › Import** (a YOLO zip). Draw or fix boxes in the **labeling tool**, then
-   **Review** each image. Only reviewed images can be used.
-4. **Data › Pools:** put images into **sample** (public, about 10), **live** (used by evals, at least
-   5 × images-per-eval) and **final** (hidden until the end, at least 150 if you can).
-   Near-duplicate photos stay together in one pool.
-5. **Scoring:** the default is SN44 style (0.6 × mAP + 0.4 × FP, θ = 40). Upload a **baseline** model
-   (the stock yolo11n) in **Admin › Entrants › Baselines**. Its score helps you choose θ.
-6. **Open.** If something is missing, the list tells you what.
+1. **Control › New challenge** (or the challenge switcher › New challenge). Three steps:
+   1. **Name and type:** title (the short name, e.g. `fruit-2026`, is made from it), individual or group,
+      private or public.
+   2. **Classes:** type a class and press Enter; drag the chips (or the small arrows) to set the order —
+      the first class is id 0.
+   3. **How long and which images:** pick a length (1 week, 2 weeks, …) and an image folder. The reviewed
+      images are split **automatically**: about 10 into **Sample** (public), about a third into **Final**
+      (hidden until the end) and the rest into **Live** (used by every eval). The numbers shown are an
+      estimate; the exact split is made when you press **Create**.
+   To start from an earlier challenge, use **Control › Duplicate** instead.
+2. **Control** opens with the new challenge as a draft. The **Setup checklist** on the right says what is
+   still missing; each line has a **Fix** link.
+3. **Scoring:** the default is SN44 style (0.6 × mAP + 0.4 × FP, θ = 40). Upload a **baseline** model
+   (the stock yolo11n) in **Control › More tools › Entrants**. Its score helps you choose θ.
+4. **Open** (the big button on the status card). If something is missing, the checklist tells you what.
 
 ## While it runs
 
-- An **eval** starts every X minutes. Watch it on the **Board** or the **TV board** (Admin › TV link, for the
-  classroom screen; no sign-in needed).
-- **Changing a setting** saves it with an audit record. Then an announcement opens, already filled in.
-  Post it, or skip it.
-- **Pause / Resume / Extend / Stop now:** Control panel › Period. Pausing can also move the end time.
-- **Problems:** red cards are the student's own fault. Grey cards are not counted (server problems, or
-  every model failed on the same image). The Health page shows the engine, Gogs, disk and clock.
-- **Validators' flags** show up in Home › Needs you. Open one, look at the evidence and decide.
-  To punish a commit: **Data › Code** › pick the entrant › **Invalidate** on the commit — "not counted"
-  (an honest mistake: its evals leave the window) or "score 0" (cheating). The student is notified.
-  To remove a student: **Admin › Entrants › Ban**.
-- **A wrong eval** (for example a bad image slipped in): open it from the Board (click a card) ›
-  **Delete eval**, give a reason and type the short name. It leaves every window, the tie-break and the
-  streaks.
-- **After fixing labels** or changing scoring: Control panel › Status › **Re-score** (uses the stored
-  predictions; no model runs again). After changing the latency limit: **Re-judge latency**.
-- **Change the entry mode, or run the same challenge again:** Control panel › **Duplicate** (a new draft
-  with the same setup).
-- **Chat:** the shield menu in a channel's header locks the channel, sets slow mode or lists muted people.
-  On a message: **pin** it (everyone sees the Pinned list), see its **edit history**, or **mute** its author
-  (10 min, 1 hour, 1 day or until you lift it).
-- **Labeling faster:** on an image with no boxes yet, **Pre-label with a model** draws the baseline model's boxes.
-  They count only after a person checks and saves them. Keyboard: **N** starts a box, arrows move it,
-  Shift+arrows resize, 1–9 pick the class, Enter keeps it.
+- **Control** is simple first: the **status card** on top (state, next eval, and the big buttons: Run eval
+  now, Skip next, Pause/Resume, Stop now, Finalize), then about ten **everyday settings**, the **setup
+  checklist**, and everything else folded under **Advanced** (one line each with a summary — click to open).
+  Changes wait in the bar at the bottom: **Save & announce** shows what changed, then an announcement opens,
+  already filled in. Post it, or skip it.
+- An **eval** starts every X minutes. Watch it on the **Board**: each card shows the score big ("from" the raw
+  score), mAP and FP as two small bars, and a corner dot for speed. Gold = best in that eval, green = counted,
+  red = failed (hover: the reason and the image), dashed = not counted. The **mouse wheel over the cards**
+  scrolls to older evals; drag, the arrow keys and **Oldest / Newest** work too. Click a card to open that eval.
+- **TV board:** Control › **Show on screen** gives a link for the classroom screen (no sign-in needed).
+- **Problems:** red cards are the student's own fault. Grey cards are not counted (server problems, or every
+  model failed on the same image). **Control › More tools › Health** shows the engine, Gogs, disk and clock.
+- **Validators' flags** show up in Home › Needs you. Open one, look at the evidence and decide. To punish a
+  commit: **Control › More tools › Code** › pick the entrant › **Invalidate** on the commit — "not counted"
+  (an honest mistake: its evals leave the window) or "score 0" (cheating). The student is notified. To remove
+  a student: **More tools › Entrants › Ban**.
+- **A wrong eval** (for example a bad image slipped in): open it from the Board (click a card) › **Delete
+  eval**, give a reason and type the short name. It leaves every window, the tie-break and the streaks.
+- **After fixing labels** or changing scoring: Control › Advanced › **Re-score** (uses the stored predictions;
+  no model runs again). After changing the latency limit: **Re-judge latency**.
+- **Change the entry mode, or run the same challenge again:** Control › **Duplicate** (a new draft with the
+  same setup).
+- **Chat** is a full page (the Chat tab shows how many messages are unread). Channels on the left, messages in
+  the middle, people on the right. Send photos (paste, drop or the clip button; up to 4 per message), react
+  with any emoji, reply, and **search** (Ctrl+K: this channel or all channels, from a person, with photos).
+  Hover a message: as the teacher you can **pin** it, see its **edit history**, **mute** its author (10 min,
+  1 hour, 1 day or until you lift it) or **delete** it. The shield menu in a channel's header locks the
+  channel, sets slow mode or lists muted people.
 
 ## The end
 

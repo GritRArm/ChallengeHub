@@ -1,14 +1,17 @@
 /** File: boardstore.svelte.ts
  *  What: Loads the board snapshot, keeps it live and marks the eval that just arrived so its cards can animate.
+ *        Cache-first: when this browser already has a board for the challenge it is drawn at once, and the fresh one
+ *        replaces it a moment later (no change = no redraw).
  *  API data: api.board(slug) and api.onBoard(slug, callback).
  */
 import { api } from './api';
-import { real } from './api/client';
+import { peekBoard, real } from './api/client';
 import type { Board } from './api/types';
 
 /** Live board: initial fetch + subscription; tracks which eval just landed so cards can animate in once. */
 export class BoardStore {
-  board = $state<Board | null>(null);
+  /** $state.raw: the snapshot is replaced as a whole, so Svelte needs no deep proxy over thousands of fields. */
+  board = $state.raw<Board | null>(null);
   fresh = $state(0);
   error = $state('');
   skew = 0; // server clock minus client clock, so the countdown is right even on a wrong PC clock
@@ -24,6 +27,7 @@ export class BoardStore {
     const prev = this.board;
     this.skew = Date.parse(b.challenge.server_now) - Date.now();
     this.lastAt = Date.now();
+    if (b === prev) return;                                              // the server had nothing new
     if (animate && prev && b.challenge.evals_total > prev.challenge.evals_total) {
       this.fresh = b.challenge.evals_total;
       clearTimeout(this.freshTimer);
@@ -33,7 +37,9 @@ export class BoardStore {
   }
   private load() { return this.tvKey ? real.tv(this.slug, this.tvKey) : api.board(this.slug); }
   async start() {
-    try { this.apply(await this.load(), false); } catch (e) { this.error = (e as Error).message; }
+    const cached = this.tvKey ? undefined : peekBoard(this.slug);
+    if (cached) this.apply(cached, false);                               // draw what we know right now
+    try { this.apply(await this.load(), false); } catch (e) { if (!cached) this.error = (e as Error).message; }
     if (this.tvKey) {
       this.timer = window.setInterval(() => { if (!document.hidden) void this.refresh(); }, 10_000);
     } else {

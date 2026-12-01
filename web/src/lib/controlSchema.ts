@@ -132,6 +132,7 @@ const MAINT: ActionDef[] = [
   { id: 'rescore', icon: 'refresh-cw', confirm: true, needs: ['reason'] },
   { id: 'rejudge_latency', icon: 'timer', confirm: true, needs: ['reason'] },
 ];
+export const MAINT_IDS = MAINT.map((a) => a.id);
 
 /** Lifecycle buttons that make sense in each state (server rules in hub/challenges.py). */
 export const ACTIONS: Record<string, ActionDef[]> = {

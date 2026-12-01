@@ -31,7 +31,7 @@ SCREENS = {
     "gallery": ("/c/fruit-2026/evals/31", "student", ".tile img", "lightbox"),
     "control": ("/c/fruit-2026/control", "teacher", ".f", "dirty"),
     "announce": ("/c/fruit-2026/control", "teacher", ".f", "announce"),
-    "chat": ("/c/fruit-2026/board", "student", ".msg", "chat"),
+    "chat": ("/chat", "student", ".msg", None),
     "tv": ("/tv/fruit-2026", "teacher", ".row .c", None),
     "tv_update": ("/tv/fruit-2026", "teacher", ".row .c", "tv_update"),
     "appearance": ("/settings/appearance", "student", ".pv", None),
@@ -47,16 +47,11 @@ def shoot(browser, base, screen, theme, width, out):
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    if action == "chat" and width >= 1024:
-        page.add_init_script("localStorage.setItem('chub.chatOpen','1')")
     mode = "&mode=group" if action == "group" else ""
     page.goto(f"{base}{path}{sep}{Q}&role={role}&theme={theme}{mode}", wait_until="networkidle")
-    page.wait_for_selector("nav.bar" if action == "chat" and width < 1024 else wait_sel, timeout=8000)
+    page.wait_for_selector(wait_sel, timeout=8000)
     page.evaluate("document.fonts.ready")
-    if action == "chat" and width < 1024:
-        page.click("nav.bar >> text=Chat")
-        page.wait_for_selector(".msg")
-    elif action == "dirty" or action == "announce":
+    if action == "dirty" or action == "announce":
         page.fill("#f-interval_min", "20")
         page.fill("#f-images_per_eval", "24")
         if action == "announce":

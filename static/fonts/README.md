@@ -25,3 +25,9 @@ Text sizes are in the next block of the same file (`--text-s`, `--text-m`, `--te
 7. Run `python3 tests/ui/theme_check.py` to check the theme still passes.
 
 For another alphabet (Cyrillic, Arabic, Hindi, CJK) add a second `@font-face` with the same `font-family` and a `unicode-range:` line; the browser picks the right file per character.
+
+## Emoji font (chat)
+`NotoColorEmoji.ttf` (SIL OFL 1.1, Emoji 16.0, about 10 MB) draws every emoji in messages, reactions and the emoji picker, so they
+look the same on every school computer and work offline. `fonts.css` limits it with `unicode-range` to emoji characters, and the
+browser downloads it only when a page shows an emoji. Chat screens list it after the theme font: `font-family: var(--font-ui), "Noto Color Emoji", …`.
+To use another emoji font, replace the file (keep the name) or change the `src` in `fonts.css`. Licence details: `LICENSES.md`.

@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Icon from '../../lib/components/Icon.svelte';
-  import SectionTabs from '../../lib/components/teacher/SectionTabs.svelte';
+  import { link } from '../../lib/router.svelte';
   import { tt, bytes } from '../../lib/teacherTexts.svelte';
   import { tapi, challenge, errText } from '../../lib/api/teacher';
 
@@ -29,7 +29,7 @@
 </script>
 
 <div class="page">
-  <SectionTabs area="data" {slug} active="export" />
+  <div class="head"><a class="btn ghost sm" href="/images?f=c:{slug}" use:link><Icon name="chevron-left" size={15} />{tt('export.back')}</a><h1>{tt('export.title')}</h1></div>
   <section class="t-card glass">
     <header><span class="t-ico"><Icon name="download" size={16} /></span><h2>{tt('export.title')}</h2></header>
     <p class="t-note">{tt('export.hint')}</p>

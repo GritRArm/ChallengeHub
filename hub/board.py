@@ -142,6 +142,8 @@ def build(cid: int) -> dict:
                 "outcome": outcome, "top": bool(r["state"] == "ok" and r["after"] is not None and top.get(n) is not None
                                                 and abs(r["after"] - top[n]) < 1e-9),
                 "latency": dots.get(n, "not_measured"), "reason": r["category"] if r["state"] != "ok" else None,
+                # R-08: where an own-fault run stopped (1-based), so the card can say "Crashed at image 3"
+                "at": r["failed_index"] + 1 if r["state"] == "own_fail" and r["failed_index"] is not None else None,
                 "result_id": r["id"]}
         streak = db.one("SELECT * FROM streaks WHERE entrant_id=? AND content_hash=?",
                         (e["id"], active["content_hash"])) if active and active["content_hash"] else None
@@ -378,18 +380,20 @@ def view(snap: dict, viewer: dict, ch: dict) -> dict:
     if out.get("final") and role != "teacher" and ch["state"] not in ("finalized", "archived"):
         out["final"] = {"hidden": True}                                          # F-07: nothing before finalize
     rows = []
+    # one query for all entrants and one for my groups, instead of two or three queries per row
+    ents = {x["id"]: dict(x) for x in db.all("SELECT * FROM entrants WHERE challenge_id=?", (ch["id"],))}
+    my_groups = {x[0] for x in db.all("SELECT group_id FROM group_members WHERE user_id=? AND state='active'", (viewer["id"],))}
     for r in snap["rows"]:
         if not staff and r["status"] in ("banned", "test", "frozen"):
             continue
         if r["kind"] == "baseline" and role != "teacher":
             continue
-        e = entrants.get(r["entrant_id"])
+        e = ents.get(r["entrant_id"]) or entrants.get(r["entrant_id"])
         if e is None:
             continue
         r2 = dict(r)
         r2["entrant"] = entrants.display(e, viewer, names)
-        mine = e["kind"] == "user" and e["user_id"] == viewer["id"] or e["kind"] == "group" and db.one(
-            "SELECT 1 FROM group_members WHERE group_id=? AND user_id=? AND state='active'", (e["group_id"], viewer["id"]))
+        mine = e["kind"] == "user" and e["user_id"] == viewer["id"] or e["kind"] == "group" and e["group_id"] in my_groups
         r2["mine"] = bool(mine)
         r2["can_open"] = bool(staff or mine or snap["challenge"]["students_see_others"])
         if role != "teacher":

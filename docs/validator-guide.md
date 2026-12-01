@@ -13,7 +13,7 @@ you never see the hidden final images or labels.
 | **Audit re-run** | Data › Re-run | Runs the same model on the same images again. If the answers differ, a "nondeterministic" flag is created. The score never changes. |
 | **Mentor** | Data › Notes › pick an entrant | The student and their group see your note. Be specific and kind. |
 | **Contribute images** | Data › Contribute (or Home › Contribute photos) | Tick the consent box, then drop your photos. Labels are optional: add a YOLO `.txt` with the same file name. The teacher reviews every photo; you see received / accepted / rejected (with the reason) and can withdraw while it is still received. Accepted photos go to the sample or live pool, never the final pool (V-09). |
-| **Chat** | Chat panel | You may post in #announcements, challenge channels and group channels (if the teacher allows). |
+| **Chat** | Chat tab (a full page; Ctrl+K searches) | You may post in #announcements, challenge channels and group channels (if the teacher allows). |
 
 ## Rules for validators
 

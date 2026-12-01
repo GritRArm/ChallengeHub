@@ -17,6 +17,7 @@
     "@fontsource-variable/nunito": "5.3.0",
     "@fontsource-variable/space-grotesk": "5.3.0",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "emojibase-data": "17.0.0",
     "svelte": "5.59.2",
     "svelte-check": "4.7.9",
     "typescript": "6.0.3",

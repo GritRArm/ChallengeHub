@@ -147,6 +147,9 @@ Tests are named after rules (`test_W03_…`), so you can run just one rule: `pyt
 | `images.py` + `images_worker.py` | cleans uploaded photos (rotation, colour, size) safely | `normalize()` |
 | `gt/store.py` | images, label versions, pools, reveal rules | `save_labels()`, `assign_pool()` |
 | `gt/yolo_io.py` | YOLO zip import/export | `analyze()`, `commit()` |
+| `library.py` | the image library: folders, filtered image lists, move / review / send to a pool (calls `gt/store.assign_pool`) | `folders()`, `list_images()`, `send_to_pool()` |
+| `pools_auto.py` | the automatic Sample / Live / Final split used by the new-challenge wizard | `auto_split()` |
+| `channel.py` | chat: channels, messages, photos, reactions, pins, mutes, search | `post_message()`, `search()` |
 | `sandbox/engine.py` | Docker command wrapper | `Engine` |
 | `sandbox/driver.py` | runs one model on a list of images | `run_snapshot()` |
 | `scoring/*.py` | math only (no database) | see file headers |

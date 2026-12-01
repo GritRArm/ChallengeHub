@@ -307,27 +307,73 @@ def test_H12_pins_max_50_teacher_only_audited_frozen(client, cfg, new_client, fa
     db.run("UPDATE challenges SET state='archived' WHERE id=?", (w.cid,))
     r = w.t.post(f"/api/messages/{mid}/pin", json={"pinned": False})
     assert r.json()["error"] == "channel_frozen"
-    assert w.a.post(f"/api/messages/{mid}/reactions", json={"kind": "heart"}).json()["error"] == "channel_frozen"
+    assert w.a.post(f"/api/messages/{mid}/reactions", json={"kind": "❤"}).json()["error"] == "channel_frozen"
     assert w.a.patch(f"/api/messages/{mid}", json={"body": "edit"}).status_code == 403
 
 
-def test_H13_reactions_fixed_set_toggle_unique_rate(client, cfg, new_client, fake_clock):
+def test_H13_reactions_any_emoji_toggle_unique_rate_limit(client, cfg, new_client, fake_clock):
     w = world(client, cfg, new_client)
     mid = say(w.a, w.chan, "react").json()["message"]["id"]
-    assert w.b.post(f"/api/messages/{mid}/reactions", json={"kind": "poop"}).json()["error"] == "reaction_invalid"
-    r = w.b.post(f"/api/messages/{mid}/reactions", json={"kind": "heart"}).json()
-    assert r["on"] and r["reactions"]["heart"] == {"n": 1, "mine": True}
-    r = w.a.post(f"/api/messages/{mid}/reactions", json={"kind": "heart"}).json()
-    assert r["reactions"]["heart"]["n"] == 2
-    r = w.b.post(f"/api/messages/{mid}/reactions", json={"kind": "heart"}).json()    # toggle off
-    assert not r["on"] and r["reactions"]["heart"]["n"] == 1
-    assert db.scalar("SELECT count(*) FROM reactions WHERE message_id=? AND kind='heart'", (mid,)) == 1
-    assert len(channel.REACTIONS) == 8
+    for bad in ("poop", "heart", "a", "1", "😀😀", "😀a", "<b>", " ", "x" * 50, 7, "\u200d", "👍\u200d"):
+        assert w.b.post(f"/api/messages/{mid}/reactions", json={"kind": bad}).json()["error"] == "reaction_invalid", bad
+    r = w.b.post(f"/api/messages/{mid}/reactions", json={"kind": "❤\ufe0f"}).json()    # stored without U+FE0F
+    assert r["on"] and r["reactions"]["❤"] == {"n": 1, "mine": True}
+    r = w.a.post(f"/api/messages/{mid}/reactions", json={"kind": "❤"}).json()          # same emoji, other spelling
+    assert r["reactions"]["❤"]["n"] == 2
+    r = w.b.post(f"/api/messages/{mid}/reactions", json={"kind": "❤"}).json()          # toggle off
+    assert not r["on"] and r["reactions"]["❤"]["n"] == 1
+    assert db.scalar("SELECT count(*) FROM reactions WHERE message_id=? AND kind='❤'", (mid,)) == 1
+    for good in ("🍌", "👍🏽", "👨\u200d👩\u200d👧", "🇯🇵", "1\ufe0f\u20e3", "🏴\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f", "✅", "🫠"):
+        assert w.b.post(f"/api/messages/{mid}/reactions", json={"kind": good}).json()["on"], good
+
+
+def test_H13_rate_30_toggles_per_minute_and_20_kinds_per_message(client, cfg, new_client, fake_clock):
+    w = world(client, cfg, new_client)
+    mid = say(w.a, w.chan, "react").json()["message"]["id"]
+    emojis = [chr(0x1F600 + i) for i in range(22)]
     n = 0
     for i in range(40):
-        rr = w.b.post(f"/api/messages/{mid}/reactions", json={"kind": channel.REACTIONS[i % 8]})
+        rr = w.b.post(f"/api/messages/{mid}/reactions", json={"kind": emojis[0]})
         n += rr.status_code == 200
-    assert n == 28                                                                  # 2 already used + 28 = 30 per minute
+    assert n == 30                                                                  # 30 per minute
+    fake_clock.advance(61)
+    for e in emojis[1:21]:
+        assert w.a.post(f"/api/messages/{mid}/reactions", json={"kind": e}).status_code == 200
+    r = w.a.post(f"/api/messages/{mid}/reactions", json={"kind": emojis[21]})
+    assert r.status_code == 409 and r.json()["error"] == "reaction_limit"           # the 21st distinct emoji is refused
+    assert w.a.post(f"/api/messages/{mid}/reactions", json={"kind": emojis[3]}).json()["on"] is False   # toggling an old one still works
+
+
+def test_H13_every_picker_emoji_is_accepted():
+    """The validator accepts every emoji the picker can offer (the generated emoji-data.json)."""
+    import pathlib
+    f = pathlib.Path(__file__).resolve().parents[2] / "web/src/views/chat/emoji-data.json"
+    if not f.exists():
+        pytest.skip("emoji-data.json not generated")
+    items = json.loads(f.read_text(encoding="utf-8"))["e"]
+    assert len(items) > 1500
+    bad = [e[0] for e in items if not _ok_emoji(e[0])]
+    assert bad == []
+
+
+def _ok_emoji(e):
+    try:
+        channel.normalize_reaction(e)
+        return True
+    except Exception:
+        return False
+
+
+def test_H13_old_named_reactions_were_migrated(client, cfg):
+    """Migration 005 renames the eight old kinds to emoji (a fresh database has none, so test the SQL)."""
+    from pathlib import Path
+    sql = Path(__file__).resolve().parents[2].joinpath("hub/migrations/005_chat_attachments.sql").read_text(encoding="utf-8")
+    setup_teacher(client, cfg)
+    db.run("INSERT INTO reactions(message_id, user_id, kind) VALUES(1, 1, 'thumbs_up'), (1, 2, 'fire'), (1, 3, 'poop')")
+    stmt = sql[sql.index("UPDATE reactions"):]
+    db.run(stmt.strip().rstrip(";"))
+    kinds = {r[0] for r in db.all("SELECT kind FROM reactions WHERE message_id=1")}
+    assert kinds == {"👍", "🔥", "poop"}
 
 
 # ------------------------------------------------------------------------------------------- read state / paging
@@ -593,3 +639,271 @@ def test_poll_latency_60_users(client, cfg, new_client):
     assert p95(work_idle + work_busy) < 20, "poll server work p95 over 20 ms"
     if p95(base) < 10:                       # the test client itself is not the bottleneck on this box right now
         assert p95(http) < 20 + p95(base), "poll HTTP p95 far above the bare-endpoint baseline"
+
+
+# ------------------------------------------------------------------------------------------- photos (H-28…H-33)
+def _jpeg(w=800, h=600, orient=None, gps=False, color=(30, 160, 90)):
+    import io
+    from PIL import Image
+    im = Image.new("RGB", (w, h), color)
+    out = io.BytesIO()
+    if orient or gps:
+        ex = Image.Exif()
+        if orient:
+            ex[0x0112] = orient
+        if gps:
+            ex[0x8825] = {1: "N"}
+        im.save(out, "JPEG", exif=ex.tobytes())
+    else:
+        im.save(out, "JPEG")
+    return out.getvalue()
+
+
+def upload(c, chan, data):
+    return c.post(f"/api/channels/{chan}/attachments", content=data)
+
+
+def test_H28_upload_normalizes_strips_gps_and_makes_thumbnail(client, cfg, new_client):
+    import io
+    from PIL import Image
+    w = world(client, cfg, new_client)
+    r = upload(w.a, w.chan, _jpeg(3000, 1000, orient=6, gps=True))
+    assert r.status_code == 201, r.text
+    a = r.json()["attachment"]
+    assert max(a["w"], a["h"]) <= 1920 and a["h"] > a["w"]                           # rotated by EXIF, long side capped
+    full = w.a.get(a["url"])                                                          # the uploader sees it while it waits
+    assert full.status_code == 200 and full.headers["content-type"] == "image/jpeg"
+    assert "nosniff" in full.headers["x-content-type-options"]
+    im = Image.open(io.BytesIO(full.content))
+    assert not im.getexif() and im.size == (a["w"], a["h"])
+    th = w.a.get(a["thumb"])
+    assert th.headers["content-type"] == "image/webp" and Image.open(io.BytesIO(th.content)).size[0] <= 640
+    assert w.a.get(f"/api/attachments/{a['id']}/other").status_code == 404           # only full | thumb
+
+
+def test_H28_bad_files_and_limits(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    assert upload(w.a, w.chan, b"<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>").json()["error"] == "image_unsupported"
+    assert upload(w.a, w.chan, b"GIF89a" + b"\x00" * 40).status_code == 422             # cut file
+    r = upload(w.a, w.chan, b"\xff\xd8\xff" + b"x" * (10 * 1024 * 1024 + 5))
+    assert r.status_code == 413 and r.json()["error"] == "photo_too_large"
+    assert db.scalar("SELECT count(*) FROM message_attachments") == 0                # nothing stored
+    assert w.a.post(f"/api/channels/{w.chan}/attachments", content=_jpeg(), csrf=False).status_code == 403   # CSRF header
+    db.run("UPDATE channels SET locked=1 WHERE id=?", (w.chan,))
+    assert upload(w.a, w.chan, _jpeg()).json()["error"] == "channel_locked"          # may not post = may not upload
+    assert upload(w.t, w.chan, _jpeg()).status_code == 201                            # the teacher may
+    db.run("UPDATE channels SET locked=0 WHERE id=?", (w.chan,))
+    w.t.post(f"/api/channels/{w.chan}/mute", json={"user_id": w.aid, "duration": "1h"})
+    assert upload(w.a, w.chan, _jpeg()).json()["error"] == "muted"
+
+
+def test_H29_send_with_photos_limit_ownership_and_photo_only(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    ids = [upload(w.a, w.chan, _jpeg(color=(i * 40, 90, 90))).json()["attachment"]["id"] for i in range(5)]
+    r = say(w.a, w.chan, "five", attachments=ids)
+    assert r.status_code == 400 and r.json()["error"] == "too_many_photos"
+    assert say(w.b, w.chan, "stolen", attachments=ids[:1]).json()["error"] == "attachment_invalid"    # not b's photo
+    assert say(w.a, w.chan, "x", attachments=[ids[0], ids[0]]).json()["error"] == "attachment_invalid"
+    assert say(w.a, w.chan, "x", attachments=[99999]).json()["error"] == "attachment_invalid"
+    assert say(w.a, w.chan, "x", attachments="1").status_code == 400
+    r = say(w.a, w.chan, "", attachments=ids[:2])                                       # photos only
+    assert r.status_code == 201
+    m = r.json()["message"]
+    assert m["body"] == "" and [x["id"] for x in m["attachments"]] == ids[:2]
+    assert say(w.a, w.chan, "again", attachments=ids[:1]).json()["error"] == "attachment_invalid"    # already sent
+    assert say(w.a, w.chan, "   ").json()["error"] == "message_empty"                   # no text, no photos
+    other = channel.general_channel_id()
+    assert say(w.a, other, "wrong channel", attachments=[ids[2]]).json()["error"] == "attachment_invalid"
+    two = say(w.a, w.chan, "", attachments=[ids[2]]).json()["message"]
+    assert say(w.a, w.chan, "", attachments=[ids[3]]).status_code == 201               # an empty-text repeat is no "duplicate"
+    got = w.b.get(f"/api/channels/{w.chan}/messages").json()["messages"]
+    assert {x["id"]: [p["id"] for p in x["attachments"]] for x in got}[two["id"]] == [ids[2]]
+
+
+def test_H29_client_msg_id_retry_does_not_use_photos_twice(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    pid = upload(w.a, w.chan, _jpeg()).json()["attachment"]["id"]
+    r1 = say(w.a, w.chan, "pic", attachments=[pid], client_msg_id="abc-1")
+    r2 = say(w.a, w.chan, "pic", attachments=[pid], client_msg_id="abc-1")
+    assert r1.status_code == 201 and r2.status_code == 200 and r2.json()["duplicate"]
+    assert r1.json()["message"]["id"] == r2.json()["message"]["id"]
+    assert db.scalar("SELECT count(*) FROM messages WHERE body='pic'") == 1
+
+
+def test_H30_upload_rate_limit_teacher_exempt(client, cfg, new_client, fake_clock):
+    w = world(client, cfg, new_client)
+    codes = [upload(w.a, w.chan, _jpeg(64, 64, color=(i, i, i))).status_code for i in range(13)]
+    assert codes[:10] == [201] * 10 and codes[10:] == [429] * 3
+    fake_clock.advance(61)
+    assert upload(w.a, w.chan, _jpeg()).status_code == 201
+    assert all(upload(w.t, w.chan, _jpeg(64, 64, color=(i, 0, 0))).status_code == 201 for i in range(12))
+
+
+def test_H31_photos_only_for_channel_readers_404_otherwise(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    pid = upload(w.a, w.chan, _jpeg()).json()["attachment"]["id"]
+    assert w.b.get(f"/api/attachments/{pid}/full").status_code == 404                  # waiting photo: uploader only
+    assert w.t.get(f"/api/attachments/{pid}/full").status_code == 404
+    say(w.a, w.chan, "look", attachments=[pid])
+    for who in (w.a, w.b, w.t, w.v):
+        for kind in ("full", "thumb"):
+            r = who.get(f"/api/attachments/{pid}/{kind}")
+            assert r.status_code == 200 and "nosniff" in r.headers["x-content-type-options"]
+            assert "content-encoding" not in r.headers                                  # JPEG/WebP: never gzipped again
+    assert w.o.get(f"/api/attachments/{pid}/full").status_code == 404                  # not enrolled
+    assert w.o.get(f"/api/attachments/{pid}/thumb").json() == {"error": "not_found"}
+    assert w.o.get("/api/attachments/99999/full").status_code == 404
+    assert upload(w.o, w.chan, _jpeg()).status_code == 404                              # cannot upload to it either
+    anon = new_client()
+    assert anon.get(f"/api/attachments/{pid}/full").status_code in (401, 403)
+    db.run("UPDATE challenges SET state='draft' WHERE id=?", (w.cid,))                  # students lose the channel (S-05)
+    assert w.b.get(f"/api/attachments/{pid}/full").status_code == 404
+    assert w.v.get(f"/api/attachments/{pid}/full").status_code == 200
+
+
+def test_H32_members_by_role_muted_marker_teacher_only(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    w.t.post(f"/api/channels/{w.chan}/mute", json={"user_id": w.bid, "duration": "1h"})
+    for who in (w.a, w.t):
+        r = who.get(f"/api/channels/{w.chan}/members")
+        assert r.status_code == 200
+        by = {m["nickname"].lower(): m for m in r.json()["members"]}
+        assert {"alice", "bobby", "vera"} <= set(by) and "otto" not in by             # outsider is not in the list
+        assert by["vera"]["role"] == "validator" and by["alice"]["role"] == "student"
+        assert by["bobby"]["muted"] == (who is w.t)
+    assert w.o.get(f"/api/channels/{w.chan}/members").status_code == 404
+
+
+def test_H33_removed_message_hides_photos_but_keeps_files_and_rows(client, cfg, new_client, fake_clock):
+    from hub.blobs import BlobStore
+    w = world(client, cfg, new_client)
+    pid = upload(w.a, w.chan, _jpeg()).json()["attachment"]["id"]
+    mid = say(w.a, w.chan, "private photo", attachments=[pid]).json()["message"]["id"]
+    blob = db.scalar("SELECT blob FROM message_attachments WHERE id=?", (pid,))
+    assert w.b.delete(f"/api/messages/{mid}").status_code == 403
+    assert w.t.delete(f"/api/messages/{mid}").status_code == 200
+    got = {m["id"]: m for m in w.b.get(f"/api/channels/{w.chan}/messages").json()["messages"]}
+    assert got[mid]["attachments"] == [] and got[mid]["deleted"] == "teacher"
+    for who in (w.a, w.b, w.t):
+        assert who.get(f"/api/attachments/{pid}/full").status_code == 404
+    assert BlobStore(cfg.path("blobs")).has(blob)                                                    # file kept for the audit
+    assert db.scalar("SELECT message_id FROM message_attachments WHERE id=?", (pid,)) == mid
+    # an author's own delete hides too
+    p2 = upload(w.a, w.chan, _jpeg(color=(1, 2, 3))).json()["attachment"]["id"]
+    m2 = say(w.a, w.chan, "mine", attachments=[p2]).json()["message"]["id"]
+    assert w.a.delete(f"/api/messages/{m2}").status_code == 200
+    assert w.b.get(f"/api/attachments/{p2}/thumb").status_code == 404
+    # unsent photos expire after a day; sent ones never do
+    p3 = upload(w.a, w.chan, _jpeg(color=(9, 9, 9))).json()["attachment"]["id"]
+    fake_clock.advance(25 * 3600)
+    assert channel.purge_pending_photos() == 1
+    assert db.scalar("SELECT count(*) FROM message_attachments WHERE id IN (?,?)", (pid, p2)) == 2
+    assert db.scalar("SELECT count(*) FROM message_attachments WHERE id=?", (p3,)) == 0
+
+
+def test_H33_attachment_blobs_are_in_the_backup_scan(client, cfg, new_client):
+    from hub import ops
+    w = world(client, cfg, new_client)
+    pid = upload(w.a, w.chan, _jpeg()).json()["attachment"]["id"]
+    digests = ops._scan_digests(db.conn())
+    assert db.scalar("SELECT blob FROM message_attachments WHERE id=?", (pid,)) in digests
+    assert db.scalar("SELECT thumb_blob FROM message_attachments WHERE id=?", (pid,)) in digests
+
+
+# ------------------------------------------------------------------------------------------- search (H-34…H-37)
+def find(c, **p):
+    from urllib.parse import urlencode
+    return c.get("/api/chat/search?" + urlencode(p))
+
+
+def test_H34_search_only_readable_channels_idor_group_channel(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    db.run("UPDATE challenges SET mode='group' WHERE id=?", (w.cid,))
+    assert client.post(f"/api/challenges/{CH}/groups", json={"name": "Apples", "members": [w.aid, w.bid]}).status_code in (200, 201)
+    gch = db.scalar("SELECT id FROM channels WHERE kind='group'")
+    say(w.a, gch, "secret banana plan")
+    say(w.a, w.chan, "banana in the challenge channel")
+    anon = new_client()
+    # student c: enrolled, not in the group
+    oc, ocid = make_student(client, new_client, "carol", "Carol")
+    enroll(w.cid, ocid)
+    r = find(oc, q="banana")
+    assert r.status_code == 200
+    got = [m["body"] for m in r.json()["results"]]
+    assert got == ["banana in the challenge channel"]                            # the group's secret is not found
+    assert find(oc, q="banana", channel=gch).status_code == 404                  # a named, unreadable channel: 404 (S-05)
+    assert find(w.o, q="banana", channel=w.chan).status_code == 404              # not enrolled
+    assert find(w.o, q="banana").json()["results"] == []                         # and nothing in "all channels"
+    assert {m["body"] for m in find(w.a, q="banana").json()["results"]} == {"secret banana plan", "banana in the challenge channel"}
+    names = {m["channel_id"]: m["channel_name"] for m in find(w.t, q="banana").json()["results"]}
+    assert names == {w.chan: "fruit-2026", gch: "group-Apples"}                  # each result names its channel
+    assert find(anon, q="banana").status_code in (401, 403)                      # not signed in
+    db.run("UPDATE challenges SET state='draft' WHERE id=?", (w.cid,))           # students lose the channel: search follows at once
+    assert find(w.b, q="banana", channel=w.chan).status_code == 404
+
+
+def test_H35_deleted_removed_system_excluded_muted_found_paging_filters(client, cfg, new_client, fake_clock):
+    w = world(client, cfg, new_client)
+    keep = say(w.a, w.chan, "apple keep").json()["message"]["id"]
+    gone = say(w.a, w.chan, "apple author deleted").json()["message"]["id"]
+    off = say(w.b, w.chan, "apple teacher removed").json()["message"]["id"]
+    w.a.delete(f"/api/messages/{gone}")
+    w.t.delete(f"/api/messages/{off}")
+    channel.post_system(w.chan, "text", {"text": "apple in a system line"})
+    w.t.post(f"/api/channels/{w.chan}/mute", json={"user_id": w.bid, "duration": "1h"})
+    muted_msg = db.insert("INSERT INTO messages(channel_id, author_id, body, created_at) VALUES(?,?,?,?)",
+                          (w.chan, w.bid, "apple from muted bobby", clock.iso()))
+    for who in (w.a, w.t):                                                       # not even the teacher finds removed ones
+        ids = [m["id"] for m in find(who, q="apple").json()["results"]]
+        assert ids == [muted_msg, keep], ids                                     # newest first, muted found
+    # paging: 30 more messages, pages of 25, `before` goes back
+    ids = [db.insert("INSERT INTO messages(channel_id, author_id, body, created_at) VALUES(?,?,?,?)",
+                     (w.chan, w.aid, f"pear number {i}", clock.iso())) for i in range(30)]
+    p1 = find(w.b, q="pear").json()
+    assert len(p1["results"]) == 25 and p1["more"] and [m["id"] for m in p1["results"]] == ids[::-1][:25]
+    p2 = find(w.b, q="pear", before=p1["results"][-1]["id"]).json()
+    assert [m["id"] for m in p2["results"]] == ids[::-1][25:] and not p2["more"]
+    assert "users" in p1 and p1["results"][0]["author_id"] in {int(k) for k in p1["users"]}
+    # filters: from, has=photo, channel
+    assert {m["author_id"] for m in find(w.b, q="apple", **{"from": w.bid}).json()["results"]} == {w.bid}
+    pid = upload(w.a, w.chan, _jpeg()).json()["attachment"]["id"]
+    ph = say(w.a, w.chan, "apple with photo", attachments=[pid]).json()["message"]["id"]
+    assert [m["id"] for m in find(w.b, q="apple", has="photo").json()["results"]] == [ph]
+    assert [m["id"] for m in find(w.b, q="", has="photo").json()["results"]] == [ph]           # empty q with a filter
+    assert [m["id"] for m in find(w.b, q="", **{"from": w.bid}).json()["results"]] == [muted_msg]
+    gen = channel.general_channel_id()
+    say(w.a, gen, "apple in general")
+    assert {m["channel_id"] for m in find(w.b, q="apple").json()["results"]} == {w.chan, gen}
+    assert {m["channel_id"] for m in find(w.b, q="apple", channel=gen).json()["results"]} == {gen}
+
+
+def test_H36_search_text_rules_wildcards_literal_case_and_unicode(client, cfg, new_client):
+    w = world(client, cfg, new_client)
+    for t in ("100% sure", "100 percent", "snake_case name", "snakeXcase name", "Grüße aus Köln", "ПРИВЕТ мир", "back\\slash"):
+        db.insert("INSERT INTO messages(channel_id, author_id, body, created_at) VALUES(?,?,?,?)", (w.chan, w.aid, t, clock.iso()))
+    got = lambda q: [m["body"] for m in find(w.b, q=q).json()["results"]]    # noqa: E731
+    assert got("100%") == ["100% sure"]                                       # % is literal
+    assert got("e_c") == ["snake_case name"]                                  # _ is literal
+    assert got("%%") == [] and got("__") == []
+    assert got("back\\s") == ["back\\slash"]
+    assert got("SNAKE_CASE") == ["snake_case name"]                           # case-insensitive
+    assert got("grüsse") == ["Grüße aus Köln"] and got("GRÜ") == ["Grüße aus Köln"]      # casefold: ß = ss
+    assert got("grusse") == [] and got("aus koln") == []                                   # no accent folding
+    assert got("sse aus") == ["Grüße aus Köln"]                     # ASCII query, ß in the body: ß = ss still found
+    assert got("приветик") == [] and got("привет") == ["ПРИВЕТ мир"]                      # not only ASCII
+    assert got("  100%  ") == ["100% sure"]                                   # trimmed
+    for bad in ("", " ", "a", " a ", "x" * 101):
+        r = find(w.b, q=bad)
+        assert r.status_code == 400 and r.json()["error"] == "search_query", bad
+    assert find(w.b, q="x" * 100).status_code == 200 and find(w.b, q="ab").status_code == 200
+    assert find(w.b, q="ab", **{"from": "x"}).status_code == 400
+
+
+def test_H37_search_rate_limit_30_per_minute(client, cfg, new_client, fake_clock):
+    w = world(client, cfg, new_client)
+    codes = [find(w.a, q="hello").status_code for _ in range(33)]
+    assert codes[:30] == [200] * 30 and codes[30:] == [429] * 3
+    assert find(w.a, q="hello").json()["error"] == "search_rate"
+    assert find(w.b, q="hello").status_code == 200                              # per user
+    fake_clock.advance(61)
+    assert find(w.a, q="hello").status_code == 200
