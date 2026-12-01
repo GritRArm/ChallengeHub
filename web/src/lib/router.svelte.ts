@@ -4,7 +4,7 @@ import { matchExt, type ExtMatch } from './extRoutes';
 export type RouteName =
   | 'home' | 'board' | 'evals' | 'eval' | 'control' | 'data' | 'groups' | 'admin' | 'tv' | 'appearance' | 'notfound'
   | 'setup' | 'signin' | 'signup' | 'pending' | 'password' | 'gogs' | 'challenges' | 'challenge' | 'model' | 'check' | 'kit' | 'group'
-  | 'newchallenge';
+  | 'newchallenge' | 'chat' | 'images';
 
 export interface Route {
   name: RouteName;
@@ -29,7 +29,7 @@ export function parse(url: URL): Route {
   if (path === '/settings/appearance') return { ...base, name: 'appearance' };
   const simple: Record<string, RouteName> = { '/setup': 'setup', '/signin': 'signin', '/signup': 'signup', '/pending': 'pending',
     '/settings/password': 'password', '/settings/gogs': 'gogs', '/challenges': 'challenges',
-    '/challenges/new': 'newchallenge' };
+    '/challenges/new': 'newchallenge', '/chat': 'chat', '/images': 'images' };
   if (simple[path]) return { ...base, name: simple[path] };
   if ((m = path.match(/^\/tv\/([\w-]+)$/))) return { ...base, name: 'tv', slug: m[1] };
   if ((m = path.match(/^\/c\/([\w-]+)\/evals\/(\d+)$/))) return { ...base, name: 'eval', slug: m[1], n: +m[2], kind: 'live' };

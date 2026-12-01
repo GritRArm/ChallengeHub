@@ -45,6 +45,9 @@
     tv: () => import('./views/Tv.svelte'),
     challenges: () => import('./views/student/Challenges.svelte'),
     newchallenge: () => import('./views/teacher/NewChallenge.svelte'),
+    // redesign 2026-12: Discord-style chat page and the image library (teacher). Built by the redesign work.
+    chat: () => import('./views/Chat.svelte'),
+    images: () => import('./views/library/Library.svelte'),
     challenge: () => import('./views/student/ChallengePage.svelte'),
     model: () => import('./views/student/Model.svelte'),
     check: () => import('./views/student/PreflightResult.svelte'),
@@ -73,7 +76,7 @@
    *  teacher-only, and a challenge that is not in the viewer's list (a draft, for students) does not exist for them. */
   const SLUG_PAGES = new Set(['board', 'evals', 'eval', 'control', 'challenge', 'model', 'check', 'kit', 'group']);
   const blocked = $derived(
-    ((r.name === 'control' || r.name === 'newchallenge') && session.me?.role !== 'teacher') ||
+    ((r.name === 'control' || r.name === 'newchallenge' || r.name === 'images') && session.me?.role !== 'teacher') ||
     (!isMock && !!r.slug && (SLUG_PAGES.has(r.name) || !!r.ext) && session.ready && !session.challenges.some((c) => c.slug === r.slug)),
   );
   const lazyProps = $derived(r.name === 'eval' ? { slug: r.slug, n: r.n, kind: r.kind ?? 'live', entrant: Number(r.query.get('entrant')) || undefined } : { slug: r.slug, n: r.n });
