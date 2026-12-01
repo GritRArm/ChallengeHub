@@ -1,0 +1,19 @@
+# dev tooling
+.venv/
+.tools/
+node_modules/
+web/node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+# runtime data (never commit: DB, uploads, tokens, backups)
+data/
+!data/.keep
+# build outputs
+static/app/
+dist/
+bundle/out/
+# test artifacts
+tests/ui/screens/
+tests/**/_tmp*/
+*.log
