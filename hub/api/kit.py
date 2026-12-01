@@ -58,4 +58,26 @@ def sample_zip(request: Request):
                     headers={"Content-Disposition": f'attachment; filename="{ch["slug"]}-sample.zip"'})
 
 
-routes = [Route("/api/challenges/{slug}/sample.zip", sample_zip, methods=["GET"])]
+@api(auth="user")
+def sample_image(request: Request):
+    """Sample image by position (used by the preflight result page). Same access as sample.zip."""
+    from starlette.responses import FileResponse
+
+    from ..gt import store as gt_store
+    ch = load(request)
+    u = request.state.user
+    if u["role"] == "student" and (entrants.for_user(ch["id"], u["id"]) is None or ch["state"] == "draft"):
+        raise not_found()
+    pool = gt_store.usable_pool(ch["id"], "sample")
+    try:
+        idx = int(request.path_params["idx"])
+        iid = pool[idx]["id"]
+    except (ValueError, IndexError):
+        raise not_found()
+    sha = db.scalar("SELECT sha FROM images WHERE id=?", (iid,))
+    return FileResponse(request.app.state.blobs.path(sha), media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+routes = [Route("/api/challenges/{slug}/sample.zip", sample_zip, methods=["GET"]),
+          Route("/api/sample-image/{slug}/{idx:int}", sample_image, methods=["GET"])]

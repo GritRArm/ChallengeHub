@@ -96,7 +96,7 @@ def test_full_flow_real_gogs_and_sandbox(gogs, bot, uniq, tmp_path):
         r = t.patch(f"/api/challenges/{slug}", json={
             "row_version": ch["row_version"], "classes": COCO6, "end_at": "2099-01-01T00:00:00Z",
             "settings": {"n_images": 2, "min_evals": 1, "window_k": 3, "cores": 2, "latency_ms": 5000.0,
-                         "theta": 0.0}})
+                         "theta": 40.0}})
         assert r.status_code == 200, r.text
         cid = r.json()["challenge"]["id"]
         # images: bus (live), two plain images (live, sample), one plain (final)
@@ -140,6 +140,20 @@ def test_full_flow_real_gogs_and_sandbox(gogs, bot, uniq, tmp_path):
                                     "yolo11n.onnx": (GOOD / "yolo11n.onnx").read_bytes()})
         info = s.get(f"/api/challenges/{slug}/repo").json()
         assert info["branches"][0]["sha"] == sha
+        # "Check repo" (preflight): real sandbox on the public sample images, never counted (T-08)
+        pf = s.post(f"/api/challenges/{slug}/preflight", json={"sha": sha})
+        assert pf.status_code == 202, pf.text
+        drain()
+        res_pf = s.get(f"/api/jobs/{pf.json()['job_id']}").json()
+        assert res_pf["state"] == "done" and res_pf["result"]["ok"] is True, res_pf
+        assert len(res_pf["result"]["images"]) == 1 and res_pf["result"]["log"] is not None
+        assert s.get(res_pf["result"]["images"][0]["url"]).status_code == 200
+        # sample set download for local_check.py
+        z = s.get(f"/api/challenges/{slug}/sample.zip")
+        assert z.status_code == 200 and z.headers["content-type"] == "application/zip"
+        import zipfile as _zf
+        names = _zf.ZipFile(io.BytesIO(z.content)).namelist()
+        assert "settings.json" in names and "data.yaml" in names and any(n.startswith("images/") for n in names)
         r = s.post(f"/api/challenges/{slug}/commits", json={"sha": sha, "idem": "abc"})
         assert r.status_code == 202, r.text
         drain()

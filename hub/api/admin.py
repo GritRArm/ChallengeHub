@@ -253,7 +253,39 @@ def calibrate(request: Request):
     return ok(result)
 
 
+@api(auth="staff")
+def home(request: Request):
+    """Teacher Home "Needs you" queue (§6d): counts + small lists with one-click targets."""
+    u = request.state.user
+    out: dict = {"server_now": clock.iso()}
+    if u["role"] == "teacher":
+        out["signups"] = [dict(r) for r in db.all(
+            "SELECT id, username, nickname, name, requested_role, gogs_state, created_at FROM users WHERE "
+            "status='pending' ORDER BY created_at LIMIT 50")]
+        out["group_proposals"] = [dict(r) for r in db.all(
+            "SELECT g.id, g.name, c.slug FROM groups g JOIN challenges c ON c.id=g.challenge_id WHERE g.status='pending'"
+            " ORDER BY g.id LIMIT 50")]
+        out["gt_inbox"] = db.scalar("SELECT count(*) FROM contributions WHERE state='pending'", (), 0)
+        out["finals_waiting"] = [dict(r) for r in db.all(
+            "SELECT slug, title FROM challenges WHERE state='final_review' ORDER BY id")]
+        out["alerts"] = [a for a in (
+            None if db.get_setting("sandbox_ok", False) else {"kind": "sandbox_not_ready"},
+            {"kind": "needs_calibration"} if db.get_setting("needs_calibration", False) else None,
+            {"kind": "gogs", **db.get_setting("gogs.health", {})}
+            if db.get_setting("gogs.health", {}).get("state") not in (None, "ok", "unknown") else None,
+            {"kind": "clock_jump", **db.get_setting("clock_jump", {})} if db.get_setting("clock_jump") else None,
+        ) if a]
+        du = shutil.disk_usage(request.app.state.cfg.data_dir)
+        if du.free < 5e9:
+            out["alerts"].append({"kind": "disk_low", "free_gb": round(du.free / 1e9, 1)})
+    out["flags"] = [dict(r) for r in db.all(
+        "SELECT f.id, f.kind, f.created_at, c.slug FROM flags f LEFT JOIN challenges c ON c.id=f.challenge_id WHERE "
+        "f.state='open' ORDER BY f.id DESC LIMIT 50")]
+    return ok(out)
+
+
 routes = [
+    Route("/api/home", home, methods=["GET"]),
     Route("/api/admin/calibrate", calibrate, methods=["POST"]),
     Route("/api/admin/settings", site_settings, methods=["GET", "PATCH"]),
     Route("/api/admin/audit", audit_list, methods=["GET"]),
