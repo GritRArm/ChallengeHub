@@ -1,0 +1,29 @@
+[project]
+name = "challenge-hub"
+version = "0.1.0"
+description = "Offline LAN classroom YOLO challenge modelled on SN44's public track"
+requires-python = ">=3.12"
+# Runtime dependencies (all shipped as wheels in the offline bundle).
+dependencies = [
+  "starlette",
+  "uvicorn",
+  "dulwich",
+  "pillow",
+  "pillow-heif",
+  "numpy",
+  "scipy",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+# Development / tests only (shipped in the offline dev kit, never needed to run the hub).
+dev = ["pytest", "pytest-timeout", "httpx", "pycocotools", "onnxruntime", "opencv-python-headless", "onnx",
+       "playwright"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "docker: needs docker and the chub-sandbox image (skips cleanly without them)",
+  "gogs: needs the dev Gogs container (tests/e2e)",
+]
+filterwarnings = ["ignore::DeprecationWarning"]

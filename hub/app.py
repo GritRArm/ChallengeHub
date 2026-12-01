@@ -124,6 +124,9 @@ def create_app(cfg: Config, *, start_background: bool = True) -> Starlette:
         st.cfg, st.started = cfg, time.time()
         db.init(cfg.db_path)
         st.blobs = BlobStore(cfg.path("blobs"))
+        from . import app_state, runslots
+        app_state.init(cfg, st.blobs)
+        runslots.init(cfg.eval_cores or None)
         st.setup_lock = threading.Lock()
         st.site_tz = site_timezone(cfg)
         st.stop = threading.Event()

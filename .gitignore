@@ -17,3 +17,6 @@ bundle/out/
 tests/ui/screens/
 tests/**/_tmp*/
 *.log
+
+# sandbox test fixtures that are rebuilt by tests/fixtures/make_good_miner.sh
+tests/fixtures/miners/good_e2e/*.onnx

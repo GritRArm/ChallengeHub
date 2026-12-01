@@ -117,7 +117,7 @@ SETTINGS: dict[str, Spec] = {
     "theta": Spec(0.0, float, 0, 100),
     "beta": Spec(1.0, float, 0, 100),
     "floor": Spec(0.0, float, 0, 100),
-    "streak_len": Spec(3, int, 1, 20),
+    "streak_len": Spec(3, int, 1, 3),
     # reveal
     "reveal_live_images": Spec(True, bool),
     "reveal_live_gt": Spec(True, bool),
@@ -396,11 +396,10 @@ def open_problems(ch: dict) -> tuple[list[str], list[str]]:
     if not ch["repo_name"]:
         blocks.append("no_repo_name")
     try:
-        from .gt import store as gt_store                       # built in parallel; optional until present
-        pb, pw = gt_store.pool_problems(ch["id"], s["n_images"])
-        blocks += pb
-        warns += pw
-    except ImportError:
+        from .gt import store as gt_store
+        for w in gt_store.pool_warnings(ch["id"], s["n_images"]):
+            (blocks if w.get("severity") == "error" else warns).append(w["code"])
+    except (ImportError, AttributeError):
         blocks.append("pools_unavailable")
     if ch["mode"] == "group":
         from . import groups

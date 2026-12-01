@@ -1,0 +1,261 @@
+"""The scheduler: one background loop that moves challenges through time (L-xx, F-xx).
+
+Every tick (≈2 s) for each challenge:
+  scheduled  → open when start_at passes.
+  open       → ending at end_at (L-11); otherwise create the due live eval for the latest slot (no backfill),
+               skip it if an eval of this challenge is still running (L-22 skip-when-busy) or the teacher asked to
+               skip it (L-23), or it falls outside eval hours (L-24).
+  paused     → ending if end_at passes while paused.
+  ending     → waits for the running live eval (F-06) and in-flight commits (≤ 2 min, C-14/F-05), marks active
+               commits 'final', creates the final eval → final_running. No final pool → final_review.
+  final_running → final_review when the final eval is finished; server-failed finals are retried twice (F-08).
+At start-up: expired leases are recovered; evals whose deadline passed while the hub was down are closed with
+GREY 'server_restart' (L-29, O-22); a challenge whose end passed while down is ended at end_at (L-28).
+"""
+from __future__ import annotations
+
+import logging
+import threading
+
+from . import audit, challenges, clock, db, evals, jobs
+from .schedule import anchor_for, in_hours, latest_due_slot, next_slot, tz
+
+log = logging.getLogger("chub.scheduler")
+TICK_S = 2.0
+COMMIT_GRACE_S = 120
+FINAL_RETRIES = 2
+
+
+def _ts(s: str | None) -> float | None:
+    return clock.to_ts(s) if s else None
+
+
+def site_zone():
+    try:
+        from .app_state import cfg
+        from .app import site_timezone
+        return tz(site_timezone(cfg()))
+    except Exception:
+        return tz("UTC")
+
+
+def _last_resume(cid: int) -> float | None:
+    r = db.one("SELECT at FROM challenge_state_log WHERE challenge_id=? AND from_state='paused' AND to_state='open' "
+               "ORDER BY id DESC LIMIT 1", (cid,))
+    return _ts(r["at"]) if r else None
+
+
+def _last_interval_change(cid: int) -> float | None:
+    r = db.one("SELECT at FROM audit WHERE challenge_id=? AND action='challenge.setting' AND after LIKE '%interval_min%' "
+               "ORDER BY id DESC LIMIT 1", (cid,))
+    return _ts(r["at"]) if r else None
+
+
+def _last_live(cid: int) -> dict | None:
+    r = db.one("SELECT * FROM evals WHERE challenge_id=? AND kind='live' ORDER BY number DESC LIMIT 1", (cid,))
+    return dict(r) if r else None
+
+
+def _running_eval(cid: int, kind: str | None = None) -> dict | None:
+    sql = "SELECT * FROM evals WHERE challenge_id=? AND state IN ('created','running')"
+    args: tuple = (cid,)
+    if kind:
+        sql += " AND kind=?"
+        args += (kind,)
+    r = db.one(sql + " LIMIT 1", args)
+    return dict(r) if r else None
+
+
+def grid(ch: dict) -> tuple[float, float]:
+    """(anchor, interval seconds) of the live-eval slot grid."""
+    s = challenges.settings_of(ch)
+    last = _last_live(ch["id"])
+    anchor = anchor_for(_ts(ch["start_at"]) or clock.ts(), _last_resume(ch["id"]), _last_interval_change(ch["id"]),
+                        _ts(last["created_at"]) if last else None)
+    return anchor, s["interval_min"] * 60.0
+
+
+def next_eval_at(ch: dict) -> float | None:
+    """For the countdown ring (board header)."""
+    if ch["state"] not in ("open", "scheduled"):
+        return None
+    s = challenges.settings_of(ch)
+    anchor, x = grid(ch)
+    return next_slot(anchor, x, clock.ts(), s["eval_hours"], site_zone(), _ts(ch["end_at"]))
+
+
+def _skip_flag_key(cid: int) -> str:
+    return f"skip_next_slot:{cid}"
+
+
+def toggle_skip_next(actor: dict, ch: dict) -> bool:
+    key = _skip_flag_key(ch["id"])
+    on = not db.get_setting(key, False)
+    db.set_setting(key, on)
+    audit.log("eval.skip_next" if on else "eval.skip_next_cancel", actor=actor, object_kind="challenge",
+              object_id=ch["id"], challenge_id=ch["id"])
+    return on
+
+
+def run_now(actor: dict, ch: dict) -> dict:
+    """L-21/L-22: a normal counted eval now; refused while one runs."""
+    from .webutil import ApiError
+    if ch["state"] != "open":
+        raise ApiError("challenge_not_open", 409)
+    if _running_eval(ch["id"]):
+        raise ApiError("eval_running", 409)
+    ev = evals.create_eval(ch, "live", slot_utc=None, created_by=f"teacher:{actor['id']}")
+    if ev is None:
+        raise ApiError("eval_skipped", 409)
+    audit.log("eval.run_now", actor=actor, object_kind="eval", object_id=ev["id"], challenge_id=ch["id"])
+    return ev
+
+
+# ------------------------------------------------------------------------------------------- tick
+def tick() -> None:
+    now = clock.ts()
+    for row in db.all("SELECT * FROM challenges WHERE state IN ('scheduled','open','paused','ending','final_running')"):
+        ch = dict(row)
+        try:
+            _tick_one(ch, now)
+        except Exception:
+            log.exception("scheduler tick for challenge %s", ch["id"])
+
+
+def _tick_one(ch: dict, now: float) -> None:
+    st = ch["state"]
+    end = _ts(ch["end_at"])
+    if st == "scheduled":
+        if end is not None and now >= end:
+            challenges.transition(ch["id"], "ending", actor=None, reason="end time passed before start",
+                                  extra={"ended_at": ch["end_at"]})
+        elif _ts(ch["start_at"]) is not None and now >= _ts(ch["start_at"]):
+            challenges.transition(ch["id"], "open", actor=None, reason="start time")
+        return
+    if st in ("open", "paused"):
+        if end is not None and now >= end:
+            challenges.transition(ch["id"], "ending", actor=None, reason="end time",
+                                  extra={"ended_at": ch["end_at"]})                      # L-11, L-28
+            return
+        if st == "open":
+            _maybe_live_eval(ch, now)
+        return
+    if st == "ending":
+        _maybe_start_final(ch, now)
+        return
+    if st == "final_running":
+        _maybe_final_done(ch)
+
+
+def _maybe_live_eval(ch: dict, now: float) -> None:
+    s = challenges.settings_of(ch)
+    anchor, x = grid(ch)
+    last = _last_live(ch["id"])
+    after = _ts(last["slot_utc"]) if last and last["slot_utc"] else None
+    if last and last["slot_utc"] is None:                            # a "run now" eval: grid continues from it
+        after = max(after or 0, _ts(last["created_at"]))
+    skipped_key = f"last_skipped_slot:{ch['id']}"
+    sk = db.get_setting(skipped_key)
+    if sk is not None:
+        after = max(after or 0, sk)
+    slot = latest_due_slot(anchor, x, now, after)
+    if slot is None:
+        return
+    end = _ts(ch["end_at"])
+    if end is not None and slot >= end:
+        return
+    reason = None
+    if not in_hours(slot, s["eval_hours"], site_zone()):
+        reason = "outside_hours"
+    elif db.get_setting(_skip_flag_key(ch["id"]), False):
+        reason = "teacher"
+        db.set_setting(_skip_flag_key(ch["id"]), False)
+    elif _running_eval(ch["id"]):
+        reason = "busy"
+    if reason:
+        db.set_setting(skipped_key, slot)
+        if reason != "outside_hours":
+            audit.log("eval.skipped", object_kind="challenge", object_id=ch["id"], challenge_id=ch["id"],
+                      after={"slot": clock.iso(slot), "reason": reason})
+        return
+    ev = evals.create_eval(ch, "live", slot_utc=clock.iso(slot))
+    if ev is None:
+        db.set_setting(skipped_key, slot)                            # no models / small pool: logged by create_eval
+
+
+def _maybe_start_final(ch: dict, now: float) -> None:
+    if _running_eval(ch["id"], "live") or _running_eval(ch["id"], "quick"):
+        return                                                       # F-06
+    ended = _ts(ch["ended_at"]) or _ts(ch["end_at"]) or now
+    inflight = db.scalar("SELECT count(*) FROM commits WHERE challenge_id=? AND state IN "
+                         "('requested','fetching','checking','load_test') AND requested_at < ?",
+                         (ch["id"], clock.iso(ended)), 0)
+    if inflight and now < ended + COMMIT_GRACE_S:
+        return                                                       # C-14 / F-05
+    with db.tx():
+        db.run("UPDATE commits SET state='withdrawn', reason_code='after_end' WHERE challenge_id=? AND state IN "
+               "('requested','fetching','checking','load_test')", (ch["id"],))
+        db.run("UPDATE commits SET state='final' WHERE challenge_id=? AND state='active' AND entrant_id IN "
+               "(SELECT id FROM entrants WHERE challenge_id=? AND kind<>'baseline')", (ch["id"], ch["id"]))
+    ev = evals.create_eval(ch, "final", created_by="system")
+    if ev is None:
+        challenges.transition(ch["id"], "final_review", actor=None, reason="no final eval (no models or empty pool)")
+        return
+    challenges.transition(ch["id"], "final_running", actor=None, reason=f"final eval {ev['id']}")
+
+
+def _maybe_final_done(ch: dict) -> None:
+    ev = db.one("SELECT * FROM evals WHERE challenge_id=? AND kind='final' AND state<>'superseded' ORDER BY id DESC "
+                "LIMIT 1", (ch["id"],))
+    if ev is None:
+        challenges.transition(ch["id"], "final_review", actor=None, reason="no final eval")
+        return
+    if ev["state"] in ("created", "running"):
+        return
+    # F-08: retry server-failed finals up to twice, then leave them for the teacher (finalize blocked).
+    retried = 0
+    for r in db.all("SELECT * FROM eval_results WHERE eval_id=? AND state='grey' AND category IN "
+                    "('server','server_restart','scoring_error') AND excluded IS NULL", (ev["id"],)):
+        tries = db.scalar("SELECT count(*) FROM jobs WHERE idem_key LIKE ?", (f"eval_run:{r['id']}%",), 0)
+        if tries <= FINAL_RETRIES:
+            db.run("UPDATE eval_results SET state='queued', category=NULL, finished_at=NULL WHERE id=?", (r["id"],))
+            db.run("UPDATE evals SET state='running' WHERE id=?", (ev["id"],))
+            jobs.enqueue("eval_run", f"eval_run:{r['id']}:retry{tries}", {"result_id": r["id"]}, lane="eval",
+                         priority=evals.LANE_PRIORITY["final"])
+            retried += 1
+    if retried:
+        return
+    challenges.transition(ch["id"], "final_review", actor=None, reason="final eval finished")
+
+
+def recover_on_start() -> None:
+    """O-22/L-29: close evals whose deadline passed while the hub was down."""
+    jobs.recover_expired()
+    now = clock.iso()
+    for ev in db.all("SELECT * FROM evals WHERE state IN ('created','running') AND deadline_at < ?", (now,)):
+        db.run("UPDATE eval_results SET state='grey', category='server_restart', finished_at=? WHERE eval_id=? AND "
+               "state IN ('queued','running')", (now, ev["id"]))
+        db.run("UPDATE jobs SET state='cancelled' WHERE kind='eval_run' AND state IN ('queued','running') AND "
+               "idem_key IN (SELECT 'eval_run:' || id FROM eval_results WHERE eval_id=?)", (ev["id"],))
+        evals.finish_if_complete(ev["id"])
+
+
+class Scheduler:
+    def __init__(self, stop: threading.Event):
+        self.stop = stop
+        self.thread = threading.Thread(target=self._loop, daemon=True, name="scheduler")
+
+    def start(self) -> None:
+        try:
+            recover_on_start()
+        except Exception:
+            log.exception("recover_on_start")
+        self.thread.start()
+
+    def _loop(self) -> None:
+        while not self.stop.wait(TICK_S):
+            try:
+                tick()
+            except Exception:
+                log.exception("scheduler")
+        db.close_thread()
