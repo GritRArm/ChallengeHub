@@ -20,7 +20,9 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import random
+import secrets
 import zipfile
 from pathlib import Path
 
@@ -436,8 +438,13 @@ class Demo:
         self.log("timeline done")
 
 
-def build(cfg, log=print) -> dict:
-    """Create a fresh demo in cfg.data_dir (which must be empty of a database)."""
+def build(cfg, log=print, fixed_passwords: bool = False) -> dict:
+    """Create a fresh demo in cfg.data_dir (which must be empty of a database).
+    Passwords are random per build (the demo may be reachable from other computers) unless fixed_passwords."""
+    global PASSWORD_TEACHER, PASSWORD_ALL
+    if not fixed_passwords:
+        PASSWORD_TEACHER = "Teach-" + secrets.token_hex(4)
+        PASSWORD_ALL = "Demo-" + secrets.token_hex(4)
     if cfg.db_path.exists():
         raise SystemExit(f"{cfg.db_path} already exists — use a new --data folder or --rebuild")
     real_now = clock.ts()
@@ -462,7 +469,12 @@ def build(cfg, log=print) -> dict:
     db.run("UPDATE challenges SET tv_token_hash=? WHERE id=?", (hashlib.sha256(token.encode()).hexdigest(), fr["id"]))
     info = {"teacher": ("msrivera", PASSWORD_TEACHER), "password_all": PASSWORD_ALL,
             "tv": f"/tv/fruit-2026?k={token}"}
-    (cfg.data_dir / "DEMO-ACCOUNTS.txt").write_text(guide(info), encoding="utf-8")
+    acc = cfg.data_dir / "DEMO-ACCOUNTS.txt"
+    acc.write_text(guide(info), encoding="utf-8")
+    try:
+        os.chmod(acc, 0o600)                 # only the owner may read the passwords
+    except OSError:
+        pass
     return info
 
 
