@@ -2,6 +2,10 @@
 
 All wording lives in `en.json`. Edit a value, save, reload the page (Ctrl+F5). No rebuild, no coding.
 
+The teacher, data and validator screens keep their words in a second file, `en.teacher.json`, with exactly the same
+rules (and `errors.<code>` texts they need that `en.json` lacks). A second language works the same way:
+`es.json` plus `es.teacher.json`.
+
 ## How the file works
 - One line per text: `"key": "Text shown"`. Change only the part on the right of the colon.
 - Keep the quotes and the comma at the end of the line. JSON has no comments, so this file explains it.
@@ -25,6 +29,9 @@ All wording lives in `en.json`. Edit a value, save, reload the page (Ctrl+F5). N
 | `tv` | TV board texts |
 | `state`, `outcome`, `latency`, `mode` | Words for challenge state, eval result, latency verdict, entry mode |
 | `soon` | Placeholder pages that are not built yet |
+| `data`, `images`, `upload`, `import`, `label`, `pools`, `inbox`, `export` | Data screens (`en.teacher.json`): image list, upload, YOLO import, labeling tool, pools, inbox, export |
+| `groups`, `users`, `entrants`, `classes`, `gogs`, `site`, `audit`, `health`, `admin` | Teacher screens (`en.teacher.json`) |
+| `validate`, `code`, `flags`, `notes`, `rerun`, `ties` | Validator tools (`en.teacher.json`) |
 | `errors.<code>` | Messages for server errors. The server sends a code such as `forbidden`; the site shows `errors.forbidden` |
 
 ## Teacher text files

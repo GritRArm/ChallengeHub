@@ -1,26 +1,34 @@
 <!--
   ExtHost.svelte
-  Shows: hosts one extra (teacher / validator) screen: lazy-loads its component, checks the role, passes the address
-         parts (":slug" ...) as props, and shows a skeleton while it loads.
-  API data: none of its own (the hosted page loads its data).
+  Shows: Loads one lazy screen from the extra route table (teacher, data, validator), checks the role, and shows a skeleton meanwhile.
+  API data: None itself; the screen fetches its own data.
 -->
 <script lang="ts">
   import type { Component } from 'svelte';
-  import Skeleton from '$lib/components/Skeleton.svelte';
+  import Skeleton from '../Skeleton.svelte';
   import Soon from '../../../views/Soon.svelte';
-  import type { ExtMatch } from '$lib/extRoutes';
-  import { session } from '$lib/session.svelte';
+  import type { ExtMatch } from '../../extRoutes';
+  import { session } from '../../session.svelte';
+  import { router } from '../../router.svelte';
 
   let { ext }: { ext: ExtMatch } = $props();
-  let Page = $state<Component<any> | null>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
-  const allowed = $derived(!ext.route.roles.length || ext.route.roles.includes(session.me?.role ?? 'student'));
+  let Comp = $state<Component<any> | null>(null);
+  let failed = $state(false);
+  const allowed = $derived(!!session.me && ext.route.roles.includes(session.me.role));
+
   $effect(() => {
     const load = ext.route.component;
-    Page = null;
-    if (allowed) load().then((m) => (Page = m.default));
+    let live = true;
+    Comp = null; failed = false;
+    load().then((m) => { if (live) Comp = m.default; }).catch(() => { if (live) failed = true; });
+    return () => { live = false; };
   });
 </script>
 
-{#if !allowed}<Soon kind="notfound" />
-{:else if Page}<Page {...ext.params} />
-{:else}<div class="page"><Skeleton w="260px" h="1.6rem" /><Skeleton w="100%" h="300px" r="16px" /></div>{/if}
+{#if !allowed || failed}
+  <Soon kind="notfound" />
+{:else if Comp}
+  {#key router.route.path}<Comp slug={ext.params.slug ?? ''} params={ext.params} query={router.route.query} />{/key}
+{:else}
+  <div class="page"><Skeleton w="260px" h="1.6rem" /><Skeleton w="100%" h="120px" r="16px" /><Skeleton w="100%" h="320px" r="16px" /></div>
+{/if}
