@@ -142,6 +142,7 @@ def health(request: Request):
                "sandbox_ok": bool(db.get_setting("sandbox_ok", False)), "engine_ok": engine_ok,
                "gogs": db.get_setting("gogs.health", {"state": "unknown"}),
                "clock_jump": db.get_setting("clock_jump"),
+               "needs_calibration": bool(db.get_setting("needs_calibration", False)),
                "disk": {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)},
                "queue": queue, "audit_chain_ok": audit.verify_chain()[0]})
 
@@ -233,7 +234,27 @@ def clear_latency(request: Request):
     return ok()
 
 
+@api(auth="teacher")
+def calibrate(request: Request):
+    """O-42/T-11/O-56: run the sandbox selftest on this machine (limits probe, echo baseline, tiny miner run).
+    On success: sandbox_ok, echo_baseline_ms stored, needs_calibration cleared, live evals resume."""
+    try:
+        from .. import ops
+        result = ops.selftest(request.app.state.cfg)
+    except ImportError:
+        from ..app_state import engine
+        eng = engine()
+        result = {"ok": bool(eng.ping() and eng.image_present()), "checks": [{"name": "engine", "ok": eng.ping()}]}
+    if result.get("ok"):
+        db.set_setting("sandbox_ok", True)
+        db.set_setting("needs_calibration", False)
+    audit.log("machine.calibrate", actor=request.state.user, object_kind="machine", object_id="selftest",
+              after={"ok": bool(result.get("ok"))})
+    return ok(result)
+
+
 routes = [
+    Route("/api/admin/calibrate", calibrate, methods=["POST"]),
     Route("/api/admin/settings", site_settings, methods=["GET", "PATCH"]),
     Route("/api/admin/audit", audit_list, methods=["GET"]),
     Route("/api/admin/audit.csv", audit_list, methods=["GET"]),

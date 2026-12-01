@@ -54,6 +54,9 @@ def _register_handlers() -> None:
 
 def start(app) -> None:
     app.state.threads = []
+    from . import machine
+    if machine.check_on_start():
+        log.warning("This is a different computer than before: run Admin › Health › Calibrate before evals.")
     _register_handlers()
     t = threading.Thread(target=_housekeeping, args=(app,), daemon=True, name="housekeeping")
     t.start()

@@ -165,7 +165,9 @@ def _maybe_live_eval(ch: dict, now: float) -> None:
     if end is not None and slot >= end:
         return
     reason = None
-    if not in_hours(slot, s["eval_hours"], site_zone()):
+    if db.get_setting("needs_calibration", False):
+        reason = "calibration"                                       # O-42 / T-11: new machine, calibrate first
+    elif not in_hours(slot, s["eval_hours"], site_zone()):
         reason = "outside_hours"
     elif db.get_setting(_skip_flag_key(ch["id"]), False):
         reason = "teacher"
@@ -240,6 +242,34 @@ def recover_on_start() -> None:
         evals.finish_if_complete(ev["id"])
 
 
+JUMP_S = 120
+
+
+def check_clock_jump(last_wall: float, last_mono: float, wall: float, mono: float) -> float | None:
+    """L-26/L-27/O-49: wall time moved differently from monotonic time by more than 2 minutes → a clock jump.
+    A forward jump that skips over a challenge's end time pauses that challenge and asks the teacher
+    (instead of ending it early by accident). Returns the jump in seconds, or None."""
+    delta = (wall - last_wall) - (mono - last_mono)
+    if abs(delta) <= JUMP_S:
+        return None
+    audit.log("clock.jump", object_kind="clock", object_id="wall", after={"delta_s": round(delta, 1),
+                                                                         "from": clock.iso(last_wall), "to": clock.iso(wall)})
+    db.set_setting("clock_jump", {"at": clock.iso(wall), "delta_s": round(delta, 1)})
+    if delta > 0:
+        for ch in db.all("SELECT * FROM challenges WHERE state IN ('open','paused') AND end_at IS NOT NULL"):
+            end = clock.to_ts(ch["end_at"])
+            if last_wall < end <= wall:
+                if ch["state"] == "open":
+                    challenges.transition(ch["id"], "paused", actor=None, reason="clock_jump_past_end",
+                                          extra={"paused_at": clock.iso(wall)})
+                db.run("UPDATE challenges SET end_at=? WHERE id=?", (clock.iso(wall + 7 * 86400), ch["id"]))
+                for t in db.all("SELECT id FROM users WHERE role='teacher' AND status='active'"):
+                    db.insert("INSERT INTO notifications(user_id, kind, payload, created_at) VALUES(?,?,?,?)",
+                              (t["id"], "clock_jump_paused", db.dumps({"challenge": ch["slug"],
+                                                                        "old_end": ch["end_at"]}), clock.iso()))
+    return delta
+
+
 class Scheduler:
     def __init__(self, stop: threading.Event):
         self.stop = stop
@@ -253,8 +283,12 @@ class Scheduler:
         self.thread.start()
 
     def _loop(self) -> None:
+        last_wall, last_mono = clock.ts(), clock.monotonic()
         while not self.stop.wait(TICK_S):
             try:
+                wall, mono = clock.ts(), clock.monotonic()
+                check_clock_jump(last_wall, last_mono, wall, mono)
+                last_wall, last_mono = wall, mono
                 tick()
             except Exception:
                 log.exception("scheduler")
