@@ -1,0 +1,75 @@
+/* Theme: Ocean — Light-to-mid blues, airy glass, cyan accent.
+   Same token set in every theme; edit the values, refresh the page, no rebuild. */
+:is(:root[data-theme="ocean"],[data-theme-scope="ocean"]){
+  /* FONTS - the only place a theme chooses fonts.
+     Each variable is a CSS font-family list; the first name must match a family declared in /static/fonts/fonts.css.
+     --font-ui: body text and buttons.  --font-heading: titles.  --font-mono: logs and commit ids.  --font-numbers: scores and counters.
+     --num-feat: number style ("tabular-nums" keeps digits aligned; add "slashed-zero" for a zero with a slash). */
+  --font-ui:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-heading:"Inter",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --font-numbers:"Inter",system-ui,sans-serif;
+  --num-feat:tabular-nums;
+  --head-weight:650;
+  --head-tracking:-0.012em;
+  /* TEXT SIZES - the base size of all text. Everything else scales from it (rem).
+     --text-m is the default. --text-s and --text-l are used when a person picks Small or Large in Appearance.
+     Change the pixel values to make text bigger or smaller for this theme. */
+  --text-s:14px;
+  --text-m:15px;
+  --text-l:17px;
+  /* SURFACES AND TEXT COLOURS (s0 = page, s1-s3 = raised layers; t1 = main text, t2/t3 = softer text). Keep text readable: run tests/ui/theme_check.py after editing. */
+  color-scheme:light;
+  --s0:#D6E8F8;
+  --s1:#EEF5FC;
+  --s2:#FFFFFF;
+  --s3:#E1EEF9;
+  --t1:#0B2540;
+  --t2:#37506B;
+  --t3:#51667E;
+  --border:rgba(11,60,110,.12);
+  --border-strong:rgba(11,60,110,.24);
+  /* ACCENT (the one colour of this theme). 3 = fill, 4 = hover, 5 = accent text, 1-2 = soft tints, ink = text on the fill. */
+  --accent-1:rgba(8,124,153,0.1);
+  --accent-2:rgba(8,124,153,0.42);
+  --accent-3:#087C99;
+  --accent-4:#076B84;
+  --accent-5:#076B84;
+  --accent-ink:#FFFFFF;
+  --accent:var(--accent-3);
+  /* STATUS COLOURS - same meaning in every theme: ok = counted, top = best in eval, fault = own fault (red), grey = not counted, wait = waiting. Tune shades only. */
+  --ok:#127136;
+  --top:#825A04;
+  --fault:#BA2626;
+  --grey:#57626F;
+  --wait:#9F470A;
+  --ok-bg:rgba(18,113,54,0.12);
+  --top-bg:rgba(130,90,4,0.12);
+  --fault-bg:rgba(186,38,38,0.12);
+  --grey-bg:rgba(87,98,111,0.14);
+  --wait-bg:rgba(159,71,10,0.12);
+  --lat-1:#2A2F38;
+  --lat-2:#A16207;
+  --glow-top:rgba(130,90,4,0.38);
+  /* SHAPE, GLASS, SHADOW AND BACKGROUND */
+  --glass:rgba(255,255,255,.58);
+  --glass-strong:rgba(255,255,255,.86);
+  --radius-sm:8px;
+  --radius-md:14px;
+  --radius-lg:22px;
+  --radius-pill:999px;
+  --blur:22px;
+  --shadow-1:0 1px 0 rgba(255,255,255,.7) inset, 0 10px 34px rgba(20,80,140,.14);
+  --shadow-2:0 24px 60px rgba(20,80,140,.22);
+  --border-w:1px;
+  --bg-image:radial-gradient(1000px 600px at 90% -10%,rgba(255,255,255,.75),transparent 60%),radial-gradient(900px 600px at 0% 100%,rgba(70,150,220,.28),transparent 62%),linear-gradient(180deg,#DCEBFA,#BDD9F2);
+  --bg-type:"gradient";
+}
+:is(:root[data-theme="ocean"],[data-theme-scope="ocean"])[data-accent="blue"]{--accent-1:rgba(37,99,235,0.1);--accent-2:rgba(37,99,235,0.42);--accent-3:#2563EB;--accent-4:#2055CA;--accent-5:#2159D4;--accent-ink:#FFFFFF}
+:is(:root[data-theme="ocean"],[data-theme-scope="ocean"])[data-accent="teal"]{--accent-1:rgba(15,118,110,0.1);--accent-2:rgba(15,118,110,0.42);--accent-3:#0F766E;--accent-4:#0D655F;--accent-5:#0E6D65;--accent-ink:#FFFFFF}
+:is(:root[data-theme="ocean"],[data-theme-scope="ocean"])[data-accent="indigo"]{--accent-1:rgba(79,70,229,0.1);--accent-2:rgba(79,70,229,0.42);--accent-3:#4F46E5;--accent-4:#443CC5;--accent-5:#4F46E5;--accent-ink:#FFFFFF}
+/* two soft light shafts drifting slowly */
+:root[data-theme="ocean"] body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+ background:radial-gradient(30% 28% at 30% 20%,rgba(255,255,255,.55),transparent 70%),radial-gradient(34% 30% at 75% 70%,rgba(34,190,230,.22),transparent 70%);
+ animation:chub-ocean 60s ease-in-out infinite alternate;will-change:transform}
+@keyframes chub-ocean{from{transform:translate3d(-3%,-2%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.1)}}

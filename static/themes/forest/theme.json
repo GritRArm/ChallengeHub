@@ -1,0 +1,39 @@
+{
+  "id": "forest",
+  "name": "Forest",
+  "description": "Dark moss green with a warm amber accent. Calm and soft.",
+  "mode": "dark",
+  "preview": {
+    "bg": "#0B140F",
+    "surface": "#111E16",
+    "accent": "#E5A93D",
+    "text": "#EAF1E4"
+  },
+  "fonts": [
+    "Manrope"
+  ],
+  "background": "gradient",
+  "default_accent": "amber",
+  "accents": [
+    {
+      "id": "amber",
+      "name": "Amber",
+      "color": "#E5A93D"
+    },
+    {
+      "id": "sage",
+      "name": "Sage",
+      "color": "#8FC27A"
+    },
+    {
+      "id": "clay",
+      "name": "Clay",
+      "color": "#E08A62"
+    },
+    {
+      "id": "sand",
+      "name": "Sand",
+      "color": "#D8C690"
+    }
+  ]
+}

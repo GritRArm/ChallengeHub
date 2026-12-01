@@ -1,0 +1,39 @@
+{
+  "id": "sakura",
+  "name": "Sakura",
+  "description": "Light cream with soft pink. Rounded and gentle.",
+  "mode": "light",
+  "preview": {
+    "bg": "#FFF4EE",
+    "surface": "#FFFBF8",
+    "accent": "#B15272",
+    "text": "#4A2736"
+  },
+  "fonts": [
+    "Nunito"
+  ],
+  "background": "gradient",
+  "default_accent": "pink",
+  "accents": [
+    {
+      "id": "pink",
+      "name": "Pink",
+      "color": "#B15272"
+    },
+    {
+      "id": "peach",
+      "name": "Peach",
+      "color": "#A66042"
+    },
+    {
+      "id": "lilac",
+      "name": "Lilac",
+      "color": "#8268B0"
+    },
+    {
+      "id": "mint",
+      "name": "Mint",
+      "color": "#367D68"
+    }
+  ]
+}

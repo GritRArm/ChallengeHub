@@ -1,0 +1,72 @@
+/* Theme: Carbon — True black, sharp edges, lime accent, mono numerals. A pro terminal look.
+   Same token set in every theme; edit the values, refresh the page, no rebuild. */
+:is(:root[data-theme="carbon"],[data-theme-scope="carbon"]){
+  /* FONTS - the only place a theme chooses fonts.
+     Each variable is a CSS font-family list; the first name must match a family declared in /static/fonts/fonts.css.
+     --font-ui: body text and buttons.  --font-heading: titles.  --font-mono: logs and commit ids.  --font-numbers: scores and counters.
+     --num-feat: number style ("tabular-nums" keeps digits aligned; add "slashed-zero" for a zero with a slash). */
+  --font-ui:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-heading:"Inter",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --font-numbers:"JetBrains Mono",ui-monospace,monospace;
+  --num-feat:tabular-nums slashed-zero;
+  --head-weight:600;
+  --head-tracking:0;
+  /* TEXT SIZES - the base size of all text. Everything else scales from it (rem).
+     --text-m is the default. --text-s and --text-l are used when a person picks Small or Large in Appearance.
+     Change the pixel values to make text bigger or smaller for this theme. */
+  --text-s:14px;
+  --text-m:15px;
+  --text-l:17px;
+  /* SURFACES AND TEXT COLOURS (s0 = page, s1-s3 = raised layers; t1 = main text, t2/t3 = softer text). Keep text readable: run tests/ui/theme_check.py after editing. */
+  color-scheme:dark;
+  --s0:#000000;
+  --s1:#0A0A0A;
+  --s2:#121212;
+  --s3:#1B1B1B;
+  --t1:#F2F2F2;
+  --t2:#B4B4B4;
+  --t3:#979797;
+  --border:#262626;
+  --border-strong:#3D3D3D;
+  /* ACCENT (the one colour of this theme). 3 = fill, 4 = hover, 5 = accent text, 1-2 = soft tints, ink = text on the fill. */
+  --accent-1:rgba(163,230,53,0.14);
+  --accent-2:rgba(163,230,53,0.42);
+  --accent-3:#A3E635;
+  --accent-4:#B4EA59;
+  --accent-5:#BAEC68;
+  --accent-ink:#000000;
+  --accent:var(--accent-3);
+  /* STATUS COLOURS - same meaning in every theme: ok = counted, top = best in eval, fault = own fault (red), grey = not counted, wait = waiting. Tune shades only. */
+  --ok:#3DD68C;
+  --top:#FFC93C;
+  --fault:#FF6B6B;
+  --grey:#8E9AAE;
+  --wait:#FF9A3C;
+  --ok-bg:rgba(61,214,140,0.16);
+  --top-bg:rgba(255,201,60,0.16);
+  --fault-bg:rgba(255,107,107,0.16);
+  --grey-bg:rgba(142,154,174,0.14);
+  --wait-bg:rgba(255,154,60,0.16);
+  --lat-1:#F2F2F2;
+  --lat-2:#FFD60A;
+  --glow-top:rgba(255,201,60,0.55);
+  /* SHAPE, GLASS, SHADOW AND BACKGROUND */
+  --glass:#0A0A0A;
+  --glass-strong:#101010;
+  --radius-sm:2px;
+  --radius-md:3px;
+  --radius-lg:4px;
+  --radius-pill:999px;
+  --blur:0px;
+  --shadow-1:none;
+  --shadow-2:0 0 0 1px #3D3D3D;
+  --border-w:1px;
+  --bg-image:linear-gradient(#000,#000);
+  --bg-type:"none";
+}
+:is(:root[data-theme="carbon"],[data-theme-scope="carbon"])[data-accent="cyan"]{--accent-1:rgba(34,211,238,0.14);--accent-2:rgba(34,211,238,0.42);--accent-3:#22D3EE;--accent-4:#4ADBF1;--accent-5:#59DEF2;--accent-ink:#000000}
+:is(:root[data-theme="carbon"],[data-theme-scope="carbon"])[data-accent="pink"]{--accent-1:rgba(244,114,182,0.14);--accent-2:rgba(244,114,182,0.42);--accent-3:#F472B6;--accent-4:#F68BC3;--accent-5:#F795C8;--accent-ink:#000000}
+:is(:root[data-theme="carbon"],[data-theme-scope="carbon"])[data-accent="orange"]{--accent-1:rgba(251,146,60,0.14);--accent-2:rgba(251,146,60,0.42);--accent-3:#FB923C;--accent-4:#FCA65F;--accent-5:#FCAD6D;--accent-ink:#000000}
+:is(:root[data-theme="carbon"],[data-theme-scope="carbon"])[data-accent="white"]{--accent-1:rgba(229,229,229,0.14);--accent-2:rgba(229,229,229,0.42);--accent-3:#E5E5E5;--accent-4:#EAEAEA;--accent-5:#ECECEC;--accent-ink:#000000}
+:root[data-theme="carbon"] .ui-label,:root[data-theme="carbon"] th{text-transform:uppercase;letter-spacing:.08em}

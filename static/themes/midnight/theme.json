@@ -1,0 +1,44 @@
+{
+  "id": "midnight",
+  "name": "Midnight Glass",
+  "description": "Deep navy, frosted glass, teal accent. The SN44 board feel.",
+  "mode": "dark",
+  "preview": {
+    "bg": "#0A1020",
+    "surface": "#101A2E",
+    "accent": "#2DD4BF",
+    "text": "#E8EEF9"
+  },
+  "fonts": [
+    "Inter"
+  ],
+  "background": "gradient",
+  "default_accent": "teal",
+  "accents": [
+    {
+      "id": "teal",
+      "name": "Teal",
+      "color": "#2DD4BF"
+    },
+    {
+      "id": "sky",
+      "name": "Sky",
+      "color": "#38BDF8"
+    },
+    {
+      "id": "violet",
+      "name": "Violet",
+      "color": "#A78BFA"
+    },
+    {
+      "id": "rose",
+      "name": "Rose",
+      "color": "#FB7185"
+    },
+    {
+      "id": "lime",
+      "name": "Lime",
+      "color": "#A3E635"
+    }
+  ]
+}

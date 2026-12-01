@@ -1,0 +1,45 @@
+{
+  "id": "carbon",
+  "name": "Carbon",
+  "description": "True black, sharp edges, lime accent, mono numerals. A pro terminal look.",
+  "mode": "dark",
+  "preview": {
+    "bg": "#000000",
+    "surface": "#0A0A0A",
+    "accent": "#A3E635",
+    "text": "#F2F2F2"
+  },
+  "fonts": [
+    "Inter",
+    "JetBrains Mono"
+  ],
+  "background": "none",
+  "default_accent": "lime",
+  "accents": [
+    {
+      "id": "lime",
+      "name": "Lime",
+      "color": "#A3E635"
+    },
+    {
+      "id": "cyan",
+      "name": "Cyan",
+      "color": "#22D3EE"
+    },
+    {
+      "id": "pink",
+      "name": "Pink",
+      "color": "#F472B6"
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "color": "#FB923C"
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "color": "#E5E5E5"
+    }
+  ]
+}

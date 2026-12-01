@@ -1,0 +1,39 @@
+{
+  "id": "aurora",
+  "name": "Aurora",
+  "description": "Dark glass over a slow northern-lights gradient. Violet and green.",
+  "mode": "dark",
+  "preview": {
+    "bg": "#080A18",
+    "surface": "#0F1226",
+    "accent": "#8B5CF6",
+    "text": "#EEF0FF"
+  },
+  "fonts": [
+    "Space Grotesk"
+  ],
+  "background": "animated-gradient",
+  "default_accent": "violet",
+  "accents": [
+    {
+      "id": "violet",
+      "name": "Violet",
+      "color": "#8B5CF6"
+    },
+    {
+      "id": "green",
+      "name": "Green",
+      "color": "#34D399"
+    },
+    {
+      "id": "pink",
+      "name": "Pink",
+      "color": "#F472B6"
+    },
+    {
+      "id": "cyan",
+      "name": "Cyan",
+      "color": "#22D3EE"
+    }
+  ]
+}

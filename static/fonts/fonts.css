@@ -1,0 +1,17 @@
+/* Fonts for Challenge Hub. This is the ONLY file with @font-face rules.
+   All fonts here are open-licence (OFL), Latin subset, variable weight. See LICENSES.md and README.md in this folder.
+
+   HOW TO ADD A FONT (no rebuild needed):
+   1. Copy your .woff2 file into this folder (static/fonts/), for example my-font.woff2.
+   2. Copy one block below, change font-family to a new name ("My Font") and the file name in url().
+   3. Open a theme file, static/themes/<theme>/theme.css, and put the name first in a variable, for example
+        --font-ui: "My Font", system-ui, sans-serif;
+      (--font-ui = body text, --font-heading = titles, --font-mono = logs, --font-numbers = scores).
+   4. Reload the page (Ctrl+F5). A font that is declared but not used is never downloaded.
+   For another script (Cyrillic, Arabic, CJK ...) add a second block with the same font-family and a unicode-range line. */
+@font-face{font-family:"Inter";src:url("/static/fonts/inter.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url("/static/fonts/space-grotesk.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Manrope";src:url("/static/fonts/manrope.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Nunito";src:url("/static/fonts/nunito.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url("/static/fonts/jetbrains-mono.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Newsreader";src:url("/static/fonts/newsreader.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}

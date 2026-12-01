@@ -1,0 +1,71 @@
+/* Theme: Paper — Light editorial. Warm off-white, ink text, serif headings, almost no shadows.
+   Same token set in every theme; edit the values, refresh the page, no rebuild. */
+:is(:root[data-theme="paper"],[data-theme-scope="paper"]){
+  /* FONTS - the only place a theme chooses fonts.
+     Each variable is a CSS font-family list; the first name must match a family declared in /static/fonts/fonts.css.
+     --font-ui: body text and buttons.  --font-heading: titles.  --font-mono: logs and commit ids.  --font-numbers: scores and counters.
+     --num-feat: number style ("tabular-nums" keeps digits aligned; add "slashed-zero" for a zero with a slash). */
+  --font-ui:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-heading:"Newsreader",Georgia,"Times New Roman",serif;
+  --font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --font-numbers:"Inter",system-ui,sans-serif;
+  --num-feat:tabular-nums;
+  --head-weight:600;
+  --head-tracking:-0.01em;
+  /* TEXT SIZES - the base size of all text. Everything else scales from it (rem).
+     --text-m is the default. --text-s and --text-l are used when a person picks Small or Large in Appearance.
+     Change the pixel values to make text bigger or smaller for this theme. */
+  --text-s:14px;
+  --text-m:15px;
+  --text-l:17px;
+  /* SURFACES AND TEXT COLOURS (s0 = page, s1-s3 = raised layers; t1 = main text, t2/t3 = softer text). Keep text readable: run tests/ui/theme_check.py after editing. */
+  color-scheme:light;
+  --s0:#F4F1EA;
+  --s1:#FBF9F4;
+  --s2:#FFFFFF;
+  --s3:#EFEBE1;
+  --t1:#1B1A17;
+  --t2:#4A4741;
+  --t3:#66625A;
+  --border:rgba(27,26,23,.14);
+  --border-strong:rgba(27,26,23,.30);
+  /* ACCENT (the one colour of this theme). 3 = fill, 4 = hover, 5 = accent text, 1-2 = soft tints, ink = text on the fill. */
+  --accent-1:rgba(31,78,140,0.1);
+  --accent-2:rgba(31,78,140,0.42);
+  --accent-3:#1F4E8C;
+  --accent-4:#1B4378;
+  --accent-5:#1F4E8C;
+  --accent-ink:#FFFFFF;
+  --accent:var(--accent-3);
+  /* STATUS COLOURS - same meaning in every theme: ok = counted, top = best in eval, fault = own fault (red), grey = not counted, wait = waiting. Tune shades only. */
+  --ok:#147839;
+  --top:#895F05;
+  --fault:#C62828;
+  --grey:#5B6674;
+  --wait:#AB4D0B;
+  --ok-bg:rgba(20,120,57,0.12);
+  --top-bg:rgba(137,95,5,0.12);
+  --fault-bg:rgba(198,40,40,0.12);
+  --grey-bg:rgba(91,102,116,0.14);
+  --wait-bg:rgba(171,77,11,0.12);
+  --lat-1:#2A2F38;
+  --lat-2:#A16207;
+  --glow-top:rgba(137,95,5,0.38);
+  /* SHAPE, GLASS, SHADOW AND BACKGROUND */
+  --glass:#FBF9F4;
+  --glass-strong:#FFFFFF;
+  --radius-sm:2px;
+  --radius-md:4px;
+  --radius-lg:6px;
+  --radius-pill:999px;
+  --blur:0px;
+  --shadow-1:none;
+  --shadow-2:0 8px 24px rgba(27,26,23,.12);
+  --border-w:1px;
+  --bg-image:linear-gradient(#F4F1EA,#F4F1EA);
+  --bg-type:"none";
+}
+:is(:root[data-theme="paper"],[data-theme-scope="paper"])[data-accent="vermilion"]{--accent-1:rgba(194,65,12,0.1);--accent-2:rgba(194,65,12,0.42);--accent-3:#C2410C;--accent-4:#A7380A;--accent-5:#BA3E0C;--accent-ink:#FFFFFF}
+:is(:root[data-theme="paper"],[data-theme-scope="paper"])[data-accent="green"]{--accent-1:rgba(22,101,52,0.1);--accent-2:rgba(22,101,52,0.42);--accent-3:#166534;--accent-4:#13572D;--accent-5:#166534;--accent-ink:#FFFFFF}
+:is(:root[data-theme="paper"],[data-theme-scope="paper"])[data-accent="plum"]{--accent-1:rgba(126,34,206,0.1);--accent-2:rgba(126,34,206,0.42);--accent-3:#7E22CE;--accent-4:#6C1DB1;--accent-5:#7E22CE;--accent-ink:#FFFFFF}
+:root[data-theme="paper"] h1,:root[data-theme="paper"] h2,:root[data-theme="paper"] .brand-name,:root[data-theme="paper"] .kpi-num{font-family:var(--font-heading)}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" data-density="comfortable" data-size="m" data-motion="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Challenge Hub</title>
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230A1020'/%3E%3Cpath d='M9 22V12m7 10V8m7 14v-6' stroke='%232DD4BF' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>html{background:#0A1020;color:#E8EEF9}body{margin:0}</style>
+<script>
+/* Boot: apply the saved theme and options before first paint (no flash). Tiny, no dependencies. */
+(function () {
+  var d = document.documentElement, p = {}, q = new URLSearchParams(location.search);
+  try { p = JSON.parse(localStorage.getItem('chub.prefs') || '{}') || {}; } catch (e) {}
+  var tv = location.pathname.indexOf('/tv/') === 0;
+  var theme = q.get('theme') || (tv ? 'projector' : p.theme) || 'midnight';
+  if (!/^[a-z0-9-]+$/.test(theme)) theme = 'midnight';
+  var rm = false; try { rm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  d.setAttribute('data-theme', theme);
+  if (p.accent && !q.get('theme') && !tv) d.setAttribute('data-accent', p.accent);
+  if (q.get('accent')) d.setAttribute('data-accent', q.get('accent'));
+  d.setAttribute('data-density', q.get('density') || p.density || 'comfortable');
+  d.setAttribute('data-size', q.get('size') || p.size || 'm');
+  d.setAttribute('data-motion', q.get('motion') || p.motion || (rm ? 'reduced' : 'full'));
+  if (q.get('mock') === '1') window.CHUB_MOCK = true;
+  var fc = document.createElement('link');
+  fc.rel = 'stylesheet'; fc.href = '/static/fonts/fonts.css';
+  document.head.appendChild(fc);
+  var l = document.createElement('link');
+  l.rel = 'stylesheet'; l.id = 'theme-css'; l.setAttribute('data-theme-css', theme);
+  l.href = '/static/themes/' + theme + '/theme.css';
+  document.head.appendChild(l);
+  var lang = q.get('lang') || p.lang || ''; try { lang = lang || localStorage.getItem('chub.lang') || ''; } catch (e) {}
+  if (!/^[a-z]{2}(-[A-Za-z]+)?$/.test(lang)) lang = '';
+  window.CHUB_LANG = lang;
+  var f = document.createElement('link');
+  f.rel = 'preload'; f.as = 'fetch'; f.crossOrigin = 'anonymous'; f.href = '/static/texts/' + (lang || 'en') + '.json';
+  document.head.appendChild(f);
+})();
+</script>
+</head>
+<body>
+<div id="app"></div>
+<noscript>Challenge Hub needs JavaScript.</noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

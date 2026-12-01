@@ -1,0 +1,211 @@
+/** Lucide (ISC) icon nodes, imported one by one so unused icons never reach the bundle. One stroke width, monochrome. */
+import Bell from 'lucide/dist/esm/icons/bell.mjs';
+import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs';
+import House from 'lucide/dist/esm/icons/house.mjs';
+import Trophy from 'lucide/dist/esm/icons/trophy.mjs';
+import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs';
+import Database from 'lucide/dist/esm/icons/database.mjs';
+import Users from 'lucide/dist/esm/icons/users.mjs';
+import Settings from 'lucide/dist/esm/icons/settings.mjs';
+import Sun from 'lucide/dist/esm/icons/sun.mjs';
+import Moon from 'lucide/dist/esm/icons/moon.mjs';
+import Palette from 'lucide/dist/esm/icons/palette.mjs';
+import Search from 'lucide/dist/esm/icons/search.mjs';
+import Copy from 'lucide/dist/esm/icons/copy.mjs';
+import Check from 'lucide/dist/esm/icons/check.mjs';
+import X from 'lucide/dist/esm/icons/x.mjs';
+import ChevronDown from 'lucide/dist/esm/icons/chevron-down.mjs';
+import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs';
+import ChevronLeft from 'lucide/dist/esm/icons/chevron-left.mjs';
+import ChevronsLeft from 'lucide/dist/esm/icons/chevrons-left.mjs';
+import ChevronsRight from 'lucide/dist/esm/icons/chevrons-right.mjs';
+import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs';
+import Timer from 'lucide/dist/esm/icons/timer.mjs';
+import Clock from 'lucide/dist/esm/icons/clock.mjs';
+import Monitor from 'lucide/dist/esm/icons/monitor.mjs';
+import Play from 'lucide/dist/esm/icons/play.mjs';
+import Pause from 'lucide/dist/esm/icons/pause.mjs';
+import Square from 'lucide/dist/esm/icons/square.mjs';
+import SkipForward from 'lucide/dist/esm/icons/skip-forward.mjs';
+import Plus from 'lucide/dist/esm/icons/plus.mjs';
+import Minus from 'lucide/dist/esm/icons/minus.mjs';
+import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs';
+import Calendar from 'lucide/dist/esm/icons/calendar.mjs';
+import Gauge from 'lucide/dist/esm/icons/gauge.mjs';
+import Sigma from 'lucide/dist/esm/icons/sigma.mjs';
+import Eye from 'lucide/dist/esm/icons/eye.mjs';
+import Flag from 'lucide/dist/esm/icons/flag.mjs';
+import Eraser from 'lucide/dist/esm/icons/eraser.mjs';
+import Ban from 'lucide/dist/esm/icons/ban.mjs';
+import Trash from 'lucide/dist/esm/icons/trash.mjs';
+import Images from 'lucide/dist/esm/icons/images.mjs';
+import Activity from 'lucide/dist/esm/icons/activity.mjs';
+import Send from 'lucide/dist/esm/icons/send.mjs';
+import FaceSlightlySmiling from 'lucide/dist/esm/icons/face-slightly-smiling.mjs';
+import Reply from 'lucide/dist/esm/icons/reply.mjs';
+import ThumbsUp from 'lucide/dist/esm/icons/thumbs-up.mjs';
+import Heart from 'lucide/dist/esm/icons/heart.mjs';
+import Flame from 'lucide/dist/esm/icons/flame.mjs';
+import Zap from 'lucide/dist/esm/icons/zap.mjs';
+import PartyPopper from 'lucide/dist/esm/icons/party-popper.mjs';
+import Rocket from 'lucide/dist/esm/icons/rocket.mjs';
+import CircleCheck from 'lucide/dist/esm/icons/circle-check.mjs';
+import CircleX from 'lucide/dist/esm/icons/circle-x.mjs';
+import CircleMinus from 'lucide/dist/esm/icons/circle-minus.mjs';
+import TriangleExclamationPoint from 'lucide/dist/esm/icons/triangle-exclamation-point.mjs';
+import Info from 'lucide/dist/esm/icons/info.mjs';
+import LogOut from 'lucide/dist/esm/icons/log-out.mjs';
+import User from 'lucide/dist/esm/icons/user.mjs';
+import GitCommitHorizontal from 'lucide/dist/esm/icons/git-commit-horizontal.mjs';
+import Hash from 'lucide/dist/esm/icons/hash.mjs';
+import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs';
+import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs';
+import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs';
+import Maximize from 'lucide/dist/esm/icons/maximize.mjs';
+import Expand from 'lucide/dist/esm/icons/expand.mjs';
+import Download from 'lucide/dist/esm/icons/download.mjs';
+import PanelRightClose from 'lucide/dist/esm/icons/panel-right-close.mjs';
+import PanelRightOpen from 'lucide/dist/esm/icons/panel-right-open.mjs';
+import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs';
+import Funnel from 'lucide/dist/esm/icons/funnel.mjs';
+import SlidersHorizontal from 'lucide/dist/esm/icons/sliders-horizontal.mjs';
+import Image from 'lucide/dist/esm/icons/image.mjs';
+import Terminal from 'lucide/dist/esm/icons/terminal.mjs';
+import ChartLine from 'lucide/dist/esm/icons/chart-line.mjs';
+import AtSign from 'lucide/dist/esm/icons/at-sign.mjs';
+import Crown from 'lucide/dist/esm/icons/crown.mjs';
+import Star from 'lucide/dist/esm/icons/star.mjs';
+import CircleQuestionMark from 'lucide/dist/esm/icons/circle-question-mark.mjs';
+import Lock from 'lucide/dist/esm/icons/lock.mjs';
+import Undo2 from 'lucide/dist/esm/icons/undo-2.mjs';
+import Save from 'lucide/dist/esm/icons/save.mjs';
+import Layers from 'lucide/dist/esm/icons/layers.mjs';
+import Inbox from 'lucide/dist/esm/icons/inbox.mjs';
+import UserPlus from 'lucide/dist/esm/icons/user-plus.mjs';
+import Server from 'lucide/dist/esm/icons/server.mjs';
+import CheckCheck from 'lucide/dist/esm/icons/check-check.mjs';
+import LayoutGrid from 'lucide/dist/esm/icons/layout-grid.mjs';
+import ALargeSmall from 'lucide/dist/esm/icons/a-large-small.mjs';
+import Shield from 'lucide/dist/esm/icons/shield.mjs';
+import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs';
+import ArrowUpDown from 'lucide/dist/esm/icons/arrow-up-down.mjs';
+import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs';
+import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs';
+import GitCompareArrows from 'lucide/dist/esm/icons/git-compare-arrows.mjs';
+import Hourglass from 'lucide/dist/esm/icons/hourglass.mjs';
+import FolderOpen from 'lucide/dist/esm/icons/folder-open.mjs';
+import SquarePen from 'lucide/dist/esm/icons/square-pen.mjs';
+import Link2 from 'lucide/dist/esm/icons/link-2.mjs';
+import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs';
+import BadgeCheck from 'lucide/dist/esm/icons/badge-check.mjs';
+
+export type IconNode = [string, Record<string, string | number>][];
+export const icons: Record<string, IconNode> = {
+  'bell': Bell as IconNode,
+  'message-square': MessageSquare as IconNode,
+  'house': House as IconNode,
+  'trophy': Trophy as IconNode,
+  'list-checks': ListChecks as IconNode,
+  'database': Database as IconNode,
+  'users': Users as IconNode,
+  'settings': Settings as IconNode,
+  'sun': Sun as IconNode,
+  'moon': Moon as IconNode,
+  'palette': Palette as IconNode,
+  'search': Search as IconNode,
+  'copy': Copy as IconNode,
+  'check': Check as IconNode,
+  'x': X as IconNode,
+  'chevron-down': ChevronDown as IconNode,
+  'chevron-right': ChevronRight as IconNode,
+  'chevron-left': ChevronLeft as IconNode,
+  'chevrons-left': ChevronsLeft as IconNode,
+  'chevrons-right': ChevronsRight as IconNode,
+  'refresh-cw': RefreshCw as IconNode,
+  'timer': Timer as IconNode,
+  'clock': Clock as IconNode,
+  'monitor': Monitor as IconNode,
+  'play': Play as IconNode,
+  'pause': Pause as IconNode,
+  'square': Square as IconNode,
+  'skip-forward': SkipForward as IconNode,
+  'plus': Plus as IconNode,
+  'minus': Minus as IconNode,
+  'rotate-ccw': RotateCcw as IconNode,
+  'calendar': Calendar as IconNode,
+  'gauge': Gauge as IconNode,
+  'sigma': Sigma as IconNode,
+  'eye': Eye as IconNode,
+  'flag': Flag as IconNode,
+  'eraser': Eraser as IconNode,
+  'ban': Ban as IconNode,
+  'trash': Trash as IconNode,
+  'images': Images as IconNode,
+  'activity': Activity as IconNode,
+  'send': Send as IconNode,
+  'face-slightly-smiling': FaceSlightlySmiling as IconNode,
+  'reply': Reply as IconNode,
+  'thumbs-up': ThumbsUp as IconNode,
+  'heart': Heart as IconNode,
+  'flame': Flame as IconNode,
+  'zap': Zap as IconNode,
+  'party-popper': PartyPopper as IconNode,
+  'rocket': Rocket as IconNode,
+  'circle-check': CircleCheck as IconNode,
+  'circle-x': CircleX as IconNode,
+  'circle-minus': CircleMinus as IconNode,
+  'triangle-exclamation-point': TriangleExclamationPoint as IconNode,
+  'info': Info as IconNode,
+  'log-out': LogOut as IconNode,
+  'user': User as IconNode,
+  'git-commit-horizontal': GitCommitHorizontal as IconNode,
+  'hash': Hash as IconNode,
+  'arrow-right': ArrowRight as IconNode,
+  'arrow-up': ArrowUp as IconNode,
+  'arrow-down': ArrowDown as IconNode,
+  'maximize': Maximize as IconNode,
+  'expand': Expand as IconNode,
+  'download': Download as IconNode,
+  'panel-right-close': PanelRightClose as IconNode,
+  'panel-right-open': PanelRightOpen as IconNode,
+  'ellipsis': Ellipsis as IconNode,
+  'funnel': Funnel as IconNode,
+  'sliders-horizontal': SlidersHorizontal as IconNode,
+  'image': Image as IconNode,
+  'terminal': Terminal as IconNode,
+  'chart-line': ChartLine as IconNode,
+  'at-sign': AtSign as IconNode,
+  'crown': Crown as IconNode,
+  'star': Star as IconNode,
+  'circle-question-mark': CircleQuestionMark as IconNode,
+  'lock': Lock as IconNode,
+  'undo-2': Undo2 as IconNode,
+  'save': Save as IconNode,
+  'layers': Layers as IconNode,
+  'inbox': Inbox as IconNode,
+  'user-plus': UserPlus as IconNode,
+  'server': Server as IconNode,
+  'check-check': CheckCheck as IconNode,
+  'layout-grid': LayoutGrid as IconNode,
+  'a-large-small': ALargeSmall as IconNode,
+  'shield': Shield as IconNode,
+  'eye-off': EyeOff as IconNode,
+  'arrow-up-down': ArrowUpDown as IconNode,
+  'zoom-in': ZoomIn as IconNode,
+  'shield-check': ShieldCheck as IconNode,
+  'git-compare-arrows': GitCompareArrows as IconNode,
+  'hourglass': Hourglass as IconNode,
+  'folder-open': FolderOpen as IconNode,
+  'square-pen': SquarePen as IconNode,
+  'link-2': Link2 as IconNode,
+  'sparkles': Sparkles as IconNode,
+  'badge-check': BadgeCheck as IconNode,
+  // aliases used in code
+  'home': House as IconNode,
+  'smile': FaceSlightlySmiling as IconNode,
+  'alert': TriangleExclamationPoint as IconNode,
+  'help': CircleQuestionMark as IconNode,
+  'trash-2': Trash as IconNode,
+  'chart': ChartLine as IconNode,
+  'tv': Monitor as IconNode,
+};

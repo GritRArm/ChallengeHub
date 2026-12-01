@@ -1,0 +1,39 @@
+{
+  "id": "sunset",
+  "name": "Sunset Synth",
+  "description": "Dark retro-futurist. Magenta to orange with a subtle grid horizon.",
+  "mode": "dark",
+  "preview": {
+    "bg": "#12061F",
+    "surface": "#1B0B2E",
+    "accent": "#FF4FA3",
+    "text": "#FBEFFF"
+  },
+  "fonts": [
+    "Space Grotesk"
+  ],
+  "background": "animated-grid",
+  "default_accent": "magenta",
+  "accents": [
+    {
+      "id": "magenta",
+      "name": "Magenta",
+      "color": "#FF4FA3"
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "color": "#FF8A3D"
+    },
+    {
+      "id": "cyan",
+      "name": "Cyan",
+      "color": "#35E0F0"
+    },
+    {
+      "id": "purple",
+      "name": "Purple",
+      "color": "#B26BFF"
+    }
+  ]
+}

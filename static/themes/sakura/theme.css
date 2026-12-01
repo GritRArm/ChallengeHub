@@ -1,0 +1,70 @@
+/* Theme: Sakura — Light cream with soft pink. Rounded and gentle.
+   Same token set in every theme; edit the values, refresh the page, no rebuild. */
+:is(:root[data-theme="sakura"],[data-theme-scope="sakura"]){
+  /* FONTS - the only place a theme chooses fonts.
+     Each variable is a CSS font-family list; the first name must match a family declared in /static/fonts/fonts.css.
+     --font-ui: body text and buttons.  --font-heading: titles.  --font-mono: logs and commit ids.  --font-numbers: scores and counters.
+     --num-feat: number style ("tabular-nums" keeps digits aligned; add "slashed-zero" for a zero with a slash). */
+  --font-ui:"Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-heading:"Nunito",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --font-numbers:"Nunito",system-ui,sans-serif;
+  --num-feat:tabular-nums;
+  --head-weight:800;
+  --head-tracking:0;
+  /* TEXT SIZES - the base size of all text. Everything else scales from it (rem).
+     --text-m is the default. --text-s and --text-l are used when a person picks Small or Large in Appearance.
+     Change the pixel values to make text bigger or smaller for this theme. */
+  --text-s:14px;
+  --text-m:15px;
+  --text-l:17px;
+  /* SURFACES AND TEXT COLOURS (s0 = page, s1-s3 = raised layers; t1 = main text, t2/t3 = softer text). Keep text readable: run tests/ui/theme_check.py after editing. */
+  color-scheme:light;
+  --s0:#FFF4EE;
+  --s1:#FFFBF8;
+  --s2:#FFFFFF;
+  --s3:#FCE9EE;
+  --t1:#4A2736;
+  --t2:#74505E;
+  --t3:#7A5664;
+  --border:rgba(180,80,110,.14);
+  --border-strong:rgba(180,80,110,.28);
+  /* ACCENT (the one colour of this theme). 3 = fill, 4 = hover, 5 = accent text, 1-2 = soft tints, ink = text on the fill. */
+  --accent-1:rgba(177,82,114,0.1);
+  --accent-2:rgba(177,82,114,0.42);
+  --accent-3:#B15272;
+  --accent-4:#984762;
+  --accent-5:#A64D6B;
+  --accent-ink:#FFFFFF;
+  --accent:var(--accent-3);
+  /* STATUS COLOURS - same meaning in every theme: ok = counted, top = best in eval, fault = own fault (red), grey = not counted, wait = waiting. Tune shades only. */
+  --ok:#147B3B;
+  --top:#8D6205;
+  --fault:#C62828;
+  --grey:#5B6674;
+  --wait:#AF4E0B;
+  --ok-bg:rgba(20,123,59,0.12);
+  --top-bg:rgba(141,98,5,0.12);
+  --fault-bg:rgba(198,40,40,0.12);
+  --grey-bg:rgba(91,102,116,0.14);
+  --wait-bg:rgba(175,78,11,0.12);
+  --lat-1:#2A2F38;
+  --lat-2:#A16207;
+  --glow-top:rgba(141,98,5,0.38);
+  /* SHAPE, GLASS, SHADOW AND BACKGROUND */
+  --glass:rgba(255,255,255,.66);
+  --glass-strong:rgba(255,255,255,.9);
+  --radius-sm:12px;
+  --radius-md:18px;
+  --radius-lg:28px;
+  --radius-pill:999px;
+  --blur:10px;
+  --shadow-1:0 6px 22px rgba(200,90,125,.14);
+  --shadow-2:0 18px 50px rgba(200,90,125,.22);
+  --border-w:1px;
+  --bg-image:radial-gradient(800px 500px at 100% -6%,rgba(255,176,200,.42),transparent 62%),radial-gradient(700px 500px at 0% 100%,rgba(255,213,190,.5),transparent 62%),linear-gradient(180deg,#FFF6F0,#FFF1EA);
+  --bg-type:"gradient";
+}
+:is(:root[data-theme="sakura"],[data-theme-scope="sakura"])[data-accent="peach"]{--accent-1:rgba(166,96,66,0.1);--accent-2:rgba(166,96,66,0.42);--accent-3:#A66042;--accent-4:#8F5339;--accent-5:#9C5A3E;--accent-ink:#FFFFFF}
+:is(:root[data-theme="sakura"],[data-theme-scope="sakura"])[data-accent="lilac"]{--accent-1:rgba(130,104,176,0.1);--accent-2:rgba(130,104,176,0.42);--accent-3:#8268B0;--accent-4:#705997;--accent-5:#7860A2;--accent-ink:#FFFFFF}
+:is(:root[data-theme="sakura"],[data-theme-scope="sakura"])[data-accent="mint"]{--accent-1:rgba(54,125,104,0.1);--accent-2:rgba(54,125,104,0.42);--accent-3:#367D68;--accent-4:#2E6C59;--accent-5:#337662;--accent-ink:#FFFFFF}

@@ -1,0 +1,39 @@
+{
+  "id": "ocean",
+  "name": "Ocean",
+  "description": "Light-to-mid blues, airy glass, cyan accent.",
+  "mode": "light",
+  "preview": {
+    "bg": "#D6E8F8",
+    "surface": "#EEF5FC",
+    "accent": "#087C99",
+    "text": "#0B2540"
+  },
+  "fonts": [
+    "Inter"
+  ],
+  "background": "gradient",
+  "default_accent": "cyan",
+  "accents": [
+    {
+      "id": "cyan",
+      "name": "Cyan",
+      "color": "#087C99"
+    },
+    {
+      "id": "blue",
+      "name": "Blue",
+      "color": "#2563EB"
+    },
+    {
+      "id": "teal",
+      "name": "Teal",
+      "color": "#0F766E"
+    },
+    {
+      "id": "indigo",
+      "name": "Indigo",
+      "color": "#4F46E5"
+    }
+  ]
+}

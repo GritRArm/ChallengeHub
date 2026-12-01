@@ -1,0 +1,40 @@
+{
+  "id": "projector",
+  "name": "Projector",
+  "description": "High contrast and big type for classroom screens and accessibility.",
+  "mode": "dark",
+  "preview": {
+    "bg": "#000000",
+    "surface": "#0C0C0C",
+    "accent": "#00D8FF",
+    "text": "#FFFFFF"
+  },
+  "fonts": [
+    "Inter",
+    "JetBrains Mono"
+  ],
+  "background": "none",
+  "default_accent": "cyan",
+  "accents": [
+    {
+      "id": "cyan",
+      "name": "Cyan",
+      "color": "#00D8FF"
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "color": "#FFFFFF"
+    },
+    {
+      "id": "magenta",
+      "name": "Magenta",
+      "color": "#FF5CE1"
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "color": "#FF9A1F"
+    }
+  ]
+}

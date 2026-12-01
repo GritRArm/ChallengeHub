@@ -1,0 +1,40 @@
+{
+  "id": "paper",
+  "name": "Paper",
+  "description": "Light editorial. Warm off-white, ink text, serif headings, almost no shadows.",
+  "mode": "light",
+  "preview": {
+    "bg": "#F4F1EA",
+    "surface": "#FBF9F4",
+    "accent": "#1F4E8C",
+    "text": "#1B1A17"
+  },
+  "fonts": [
+    "Inter",
+    "Newsreader"
+  ],
+  "background": "none",
+  "default_accent": "ink",
+  "accents": [
+    {
+      "id": "ink",
+      "name": "Ink blue",
+      "color": "#1F4E8C"
+    },
+    {
+      "id": "vermilion",
+      "name": "Vermilion",
+      "color": "#C2410C"
+    },
+    {
+      "id": "green",
+      "name": "Green",
+      "color": "#166534"
+    },
+    {
+      "id": "plum",
+      "name": "Plum",
+      "color": "#7E22CE"
+    }
+  ]
+}

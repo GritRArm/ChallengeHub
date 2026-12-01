@@ -1,0 +1,14 @@
+{
+  "default": "midnight",
+  "themes": [
+    "midnight",
+    "aurora",
+    "carbon",
+    "sunset",
+    "forest",
+    "ocean",
+    "sakura",
+    "paper",
+    "projector"
+  ]
+}
