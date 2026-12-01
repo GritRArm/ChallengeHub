@@ -44,7 +44,7 @@ def test_A03_site_setting_revert(client, cfg):
     setup_teacher(client, cfg)
     client.patch("/api/admin/settings", json={"site_name": "Robotics Club"})
     batch = db.scalar("SELECT batch_id FROM audit WHERE action='site.setting' ORDER BY id DESC LIMIT 1")
-    r = client.post("/api/admin/audit/revert", json={"batch_id": batch})
+    r = client.post("/api/admin/audit/revert", json={"batch_id": batch, "password": "Correct-Horse-9"})
     assert r.status_code == 200 and db.get_setting("site_name") == "Challenge Hub"
 
 
@@ -53,7 +53,7 @@ def test_A03_revert_conflict(client, cfg):
     client.patch("/api/admin/settings", json={"site_name": "A"})
     b1 = db.scalar("SELECT batch_id FROM audit WHERE action='site.setting' ORDER BY id DESC LIMIT 1")
     client.patch("/api/admin/settings", json={"site_name": "B"})
-    r = client.post("/api/admin/audit/revert", json={"batch_id": b1})
+    r = client.post("/api/admin/audit/revert", json={"batch_id": b1, "password": "Correct-Horse-9"})
     assert r.status_code == 409 and r.json()["error"] == "revert_conflict"
 
 
@@ -66,3 +66,25 @@ def test_A11_audit_csv_has_bom(client, cfg):
     setup_teacher(client, cfg)
     r = client.get("/api/admin/audit.csv")
     assert r.status_code == 200 and r.content.startswith("﻿".encode())
+
+
+def test_S11_inline_boot_script_allowed_by_hash_only(client, tmp_path, monkeypatch):
+    import base64
+    import hashlib
+
+    from hub import app as app_mod
+    idx = tmp_path / "index.html"
+    boot = "document.documentElement.dataset.theme='midnight'"
+    idx.write_text(f"<html><head><script>{boot}</script><script src='/static/app/x.js'></script></head></html>")
+    monkeypatch.setattr(app_mod, "STATIC_DIR", tmp_path)
+    app_mod._csp_cache["mtime"] = None
+    v = app_mod.csp()
+    h = base64.b64encode(hashlib.sha256(boot.encode()).digest()).decode()
+    assert f"'sha256-{h}'" in v and "'unsafe-inline'" not in v.split("script-src")[1].split(";")[0]
+
+
+def test_A03_revert_needs_password(client, cfg):
+    setup_teacher(client, cfg)
+    client.patch("/api/admin/settings", json={"site_name": "Robotics Club"})
+    batch = db.scalar("SELECT batch_id FROM audit WHERE action='site.setting' ORDER BY id DESC LIMIT 1")
+    assert client.post("/api/admin/audit/revert", json={"batch_id": batch, "password": "nope"}).status_code == 403

@@ -27,9 +27,35 @@ for ext, mt in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css"
                 (".woff2", "font/woff2"), (".ico", "image/x-icon")):
     mimetypes.add_type(mt, ext)
 
-CSP = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
-       "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
-       "form-action 'self'")
+CSP_TEMPLATE = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self'{hashes}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
+                "frame-ancestors 'none'; form-action 'self'")
+_csp_cache: dict = {"mtime": None, "value": CSP_TEMPLATE.format(hashes="")}
+
+
+def csp() -> str:
+    """Strict CSP. The page's small inline boot script (applies the saved theme before the first paint) is
+    allowed by its sha256 hash only — no 'unsafe-inline' for scripts. Recomputed when index.html changes."""
+    import base64
+    import hashlib
+    import re
+    idx = STATIC_DIR / "index.html"
+    try:
+        mtime = idx.stat().st_mtime
+    except OSError:
+        return _csp_cache["value"]
+    if _csp_cache["mtime"] != mtime:
+        html = idx.read_text(encoding="utf-8")
+        hashes = []
+        for body in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S | re.I):
+            if body.strip():
+                h = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode()
+                hashes.append(f" 'sha256-{h}'")
+        _csp_cache.update(mtime=mtime, value=CSP_TEMPLATE.format(hashes="".join(hashes)))
+    return _csp_cache["value"]
+
+
+CSP = CSP_TEMPLATE.format(hashes="")
 NO_GZIP = ("/api/blob/", "/api/admin/backup")
 
 
@@ -66,7 +92,7 @@ class Headers:
             if msg["type"] == "http.response.start":
                 h = msg.setdefault("headers", [])
                 h += [(b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"),
-                      (b"referrer-policy", b"same-origin"), (b"content-security-policy", CSP.encode()),
+                      (b"referrer-policy", b"same-origin"), (b"content-security-policy", csp().encode()),
                       (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
                       (b"x-chub-version", VERSION.encode())]
                 if path.startswith("/api/") and not any(k.lower() == b"cache-control" for k, _ in h):

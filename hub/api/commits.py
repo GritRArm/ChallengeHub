@@ -106,7 +106,7 @@ def job_status(request: Request):
         raise not_found()
     payload = db.loads(j["payload"], {})
     u = request.state.user
-    if u["role"] != "teacher" and payload.get("user_id") != u["id"]:
+    if u["role"] != "teacher" and u["id"] not in (payload.get("user_id"), payload.get("actor_id")):
         raise not_found()
     return ok({"state": j["state"], "result": db.loads(j["result"], None), "error": (j["error"] or "")[:200]
                if u["role"] == "teacher" else None})

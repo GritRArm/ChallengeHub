@@ -102,11 +102,26 @@ def commit_file(request: Request):
 @api(auth="teacher")
 def code_public(request: Request):
     ch = load(request)
+    if request.method == "GET":
+        return ok({"public": bool(db.get_setting(f"code_public:{ch['id']}", False))})
     data = fields(body(request), ("public",), ("public",))
     if ch["state"] not in ("finalized", "archived") and data["public"]:
         raise ApiError("only_after_finalize", 409)
     db.set_setting(f"code_public:{ch['id']}", bool(data["public"]))
     return ok()
+
+
+@api(auth="teacher")
+def prelabel(request: Request):
+    """D-41/D-42: run the challenge's baseline model on unlabeled images and save its boxes as version 0
+    (author 'model'). They must be saved by a person before they can be reviewed."""
+    ch = load(request)
+    data = fields(body(request), ("image_ids",), ("image_ids",))
+    ids = [int(i) for i in data["image_ids"]][:500]
+    from .. import jobs
+    jid = jobs.enqueue("prelabel", f"prelabel:{ch['id']}:{abs(hash(tuple(ids)))}", {"challenge_id": ch["id"],
+                       "image_ids": ids}, lane="default", priority=60, max_attempts=1)
+    return ok({"job_id": jid}, status=202)
 
 
 routes = [
@@ -117,5 +132,6 @@ routes = [
     Route("/api/challenges/{slug}/tiebreak-override", override, methods=["POST"]),
     Route("/api/challenges/{slug}/baselines", baseline, methods=["POST"]),
     Route("/api/commits/{cid:int}/files/{path:path}", commit_file, methods=["GET"]),
-    Route("/api/challenges/{slug}/code-public", code_public, methods=["POST"]),
+    Route("/api/challenges/{slug}/code-public", code_public, methods=["GET", "POST"]),
+    Route("/api/challenges/{slug}/prelabel", prelabel, methods=["POST"]),
 ]

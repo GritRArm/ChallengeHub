@@ -11,7 +11,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from .. import VERSION, audit, board, challenges, clock, db, entrants
-from ..webutil import ApiError, api, body, fields, not_found, ok, path_int
+from ..webutil import ApiError, api, body, fields, not_found, ok, path_int, require_password
 from .challenges import load
 
 SITE_SETTINGS = {
@@ -91,7 +91,8 @@ def audit_list(request: Request):
 @api(auth="teacher")
 def audit_revert(request: Request):
     """A-03: restore a settings batch's before-values if no later change touched the same keys."""
-    data = fields(body(request), ("batch_id", "password"), ("batch_id",))
+    data = fields(body(request), ("batch_id", "password"), ("batch_id", "password"))
+    require_password(request.state.user, data["password"])                            # S-13
     rows = [dict(r) for r in db.all("SELECT * FROM audit WHERE batch_id=? AND revertable=1 ORDER BY id",
                                     (str(data["batch_id"]),))]
     if not rows:
@@ -149,8 +150,12 @@ def health(request: Request):
 
 @api(auth="teacher")
 def adjustments(request: Request):
-    """GR-25: per-member adjustment in final review (group mode)."""
+    """GR-25: per-member adjustment in final review (group mode). GET lists the current ones."""
     ch = load(request)
+    if request.method == "GET":
+        rows = db.all("SELECT a.*, u.nickname, g.name AS group_name FROM adjustments a JOIN users u ON u.id=a.user_id "
+                      "JOIN groups g ON g.id=a.group_id WHERE a.challenge_id=? ORDER BY g.name, u.nickname", (ch["id"],))
+        return ok({"adjustments": [dict(r) for r in rows]})
     if ch["mode"] != "group":
         raise ApiError("not_group_mode", 409)
     if ch["state"] not in ("final_review", "finalized"):
@@ -286,7 +291,7 @@ routes = [
     Route("/api/admin/audit.csv", audit_list, methods=["GET"]),
     Route("/api/admin/audit/revert", audit_revert, methods=["POST"]),
     Route("/api/admin/health", health, methods=["GET"]),
-    Route("/api/challenges/{slug}/adjustments", adjustments, methods=["POST"]),
+    Route("/api/challenges/{slug}/adjustments", adjustments, methods=["GET", "POST"]),
     Route("/api/challenges/{slug}/export.csv", export_grades, methods=["GET"]),
     Route("/api/entrants/{eid:int}/clear-latency", clear_latency, methods=["POST"]),
 ]

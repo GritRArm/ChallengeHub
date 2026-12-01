@@ -137,3 +137,39 @@ def register_baseline(actor: dict, ch: dict, name: str, zip_bytes: bytes) -> dic
     db.insert("INSERT INTO baselines(challenge_id, entrant_id, name, model_hash, created_at) VALUES(?,?,?,?,?)",
               (ch["id"], eid, name, c["model_hash"], clock.iso()))
     return {"entrant_id": eid, "model_hash": c["model_hash"]}
+
+
+@jobs.handler("prelabel", lane="default")
+def _prelabel_job(payload: dict, job: jobs.Job) -> dict:
+    """D-41: a failure writes nothing (the job reports a category); D-42: boxes saved as v0 'model'."""
+    from . import runslots
+    from .app_state import blobs, cfg, engine
+    from .gt import store as gt_store
+    from .sandbox.driver import ImageIn, Limits, run_snapshot
+    from .scoring import parse
+    ch = challenges.get(payload["challenge_id"])
+    s = challenges.settings_of(ch)
+    base = db.one("SELECT c.id FROM entrants e JOIN commits c ON c.entrant_id=e.id AND c.state='active' WHERE "
+                  "e.challenge_id=? AND e.kind='baseline' ORDER BY e.id LIMIT 1", (ch["id"],))
+    if base is None:
+        return {"ok": False, "category": "no_baseline"}
+    classes = [c["key"] for c in db.loads(ch["classes"], [])]
+    ids = [i for i in payload["image_ids"] if db.one("SELECT 1 FROM images WHERE id=?", (i,))]
+    imgs = [ImageIn(ref=str(i), data=blobs().read(db.scalar("SELECT sha FROM images WHERE id=?", (i,)))) for i in ids]
+    with runslots.allocator().take(s["cores"]) as cpuset:
+        r = run_snapshot(engine(), cfg().path("snapshots", str(base["id"])), imgs,
+                         Limits(cpuset=cpuset, memory_mb=s["memory_mb"], init_timeout_s=float(s["load_timeout_s"]),
+                                image_timeout_s=float(s["image_timeout_s"]) * 3), run_label=f"prelabel{job.id}")
+    if r.outcome != "ok":
+        return {"ok": False, "category": r.category}
+    saved = 0
+    for im in r.images:
+        w, h = db.one("SELECT w, h FROM images WHERE id=?", (int(im.ref),))
+        p = parse.parse_frame(im.frame or {}, w, h, len(classes), 300)
+        if p.structural_error:
+            continue
+        boxes = [{"k": classes[b[4]], "x1": b[0] / w, "y1": b[1] / h, "x2": b[2] / w, "y2": b[3] / h}
+                 for b in p.boxes if b[5] >= 0.25]
+        if gt_store.save_prelabel(int(im.ref), boxes, challenge_id=ch["id"]) is not None:
+            saved += 1
+    return {"ok": True, "saved": saved}

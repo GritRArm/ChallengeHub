@@ -264,6 +264,8 @@ def _tv_hash(token: str) -> str:
 @api(auth="teacher")
 def tv_link(request: Request):
     ch = load(request)
+    if request.method == "GET":
+        return ok({"exists": bool(ch["tv_token_hash"])})                       # the token itself is never stored
     if request.method == "DELETE":
         db.run("UPDATE challenges SET tv_token_hash=NULL WHERE id=?", (ch["id"],))
         audit.log("tv.revoke", actor=request.state.user, object_kind="challenge", object_id=ch["id"],
@@ -303,6 +305,6 @@ routes = [
     Route("/api/challenges/{slug}/evals/{kind}/{number:int}/delete", delete_eval, methods=["POST"]),
     Route("/api/challenges/{slug}/rescore", rescore, methods=["POST"]),
     Route("/api/challenges/{slug}/skip-next", skip_next, methods=["POST"]),
-    Route("/api/challenges/{slug}/tv-link", tv_link, methods=["POST", "DELETE"]),
+    Route("/api/challenges/{slug}/tv-link", tv_link, methods=["GET", "POST", "DELETE"]),
     Route("/api/tv/{slug}", tv_board, methods=["GET"]),
 ]
