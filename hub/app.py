@@ -146,6 +146,9 @@ def create_app(cfg: Config, *, start_background: bool = True) -> Starlette:
         from . import app_state, runslots
         app_state.init(cfg, st.blobs)
         runslots.init(cfg.eval_cores or None)
+        if cfg.demo:
+            from .demo import sim
+            sim.install()                                        # DEMO ONLY: simulated sandbox + Gogs
         st.setup_lock = threading.Lock()
         st.site_tz = site_timezone(cfg)
         st.stop = threading.Event()

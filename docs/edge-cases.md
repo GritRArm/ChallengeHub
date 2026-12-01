@@ -357,7 +357,7 @@ UI Playwright.
 | ID | Case | Rule | Test |
 |---|---|---|---|
 | B-01 | Same hash | Same model at once. | U |
-| B-02 | Score test | Recent: filter common evals where both after-θ scores > 0, take the 10 most recent (≥ 8 needed, ≥ 2 diffs → different); then historical 10 from the older ones, hash-ordered with a fixed per-challenge seed (≥ 8, ≥ 3 diffs). Threshold on the hub's 0–100 scale = SN44 value ×100 (profile 1/2/3 → 3.9/4.1/5.0; default 3.9). | U |
+| B-02 | Score test | Recent: filter common evals where both after-θ scores > 0, take the 10 most recent (≥ 8 needed, ≥ 2 diffs → different); then historical 10 from the older ones, hash-ordered with a fixed per-challenge seed (≥ 8, ≥ 3 diffs). Threshold on the hub's 0–100 scale = SN44 value ×100 (profile 1/2/3 → 3.9/4.1/5.0; default 3.9). **A score-based match counts only if the predictions also agree** (mean matched IoU ≥ 0.95 and ≥ 95 % of boxes matched on the most recent common evals); a same model hash needs no confirmation. Without this, honest models of similar skill were flagged (found in the demo). | U |
 | B-03 | Not enough common evals | No demotion. | U |
 | B-04 | Difference = threshold | Counts as within. | U |
 | B-05 | Honest equal window scores | Never a tie by themselves. | U |

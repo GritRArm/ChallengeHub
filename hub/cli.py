@@ -94,6 +94,34 @@ def cmd_make_teacher(args) -> int:
     return 0
 
 
+def cmd_demo(args) -> int:
+    """Build (once) and serve the demo hub: realistic data, simulated sandbox and Gogs."""
+    import shutil
+    from pathlib import Path
+    data = Path(args.data or "demo-data").resolve()
+    if args.rebuild and data.exists():
+        if not (data / "DEMO-ACCOUNTS.txt").exists() and (data / "hub.sqlite").exists():
+            print(f"{data} is not a demo folder — refusing to delete it.", file=sys.stderr)
+            return 1
+        shutil.rmtree(data)
+    cfg = config.load_or_exit(data)
+    if args.port:
+        config.set_value(cfg, "server", "port", int(args.port))
+        cfg = config.load_or_exit(data)
+    cfg.demo = True
+    if not cfg.db_path.exists():
+        from .demo.build import build
+        print("Building the demo (simulated 8-hour school day) …")
+        build(cfg)
+    print((data / "DEMO-ACCOUNTS.txt").read_text(encoding="utf-8"))
+    import uvicorn
+    from .app import create_app
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    db.init(cfg.db_path)
+    uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_level="info", server_header=False)
+    return 0
+
+
 def cmd_check_audit(args) -> int:
     _open(args.data)
     good, bad = audit.verify_chain()
@@ -112,5 +140,9 @@ def main(argv=None) -> int:
     r.set_defaults(fn=cmd_reset_teacher)
     sub.add_parser("make-teacher").set_defaults(fn=cmd_make_teacher)
     sub.add_parser("check-audit").set_defaults(fn=cmd_check_audit)
+    d = sub.add_parser("demo", help="build + serve the demo hub (simulated sandbox and Gogs)")
+    d.add_argument("--rebuild", action="store_true", help="delete the demo folder and build it again")
+    d.add_argument("--port", type=int, default=0)
+    d.set_defaults(fn=cmd_demo)
     args = p.parse_args(argv)
     return args.fn(args)

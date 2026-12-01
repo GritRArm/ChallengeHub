@@ -60,6 +60,28 @@ def _latency_dots(results: list[dict], ev_number: dict[int, int]) -> dict[int, s
     return dots
 
 
+def _predictions_agree(ch: dict, a_id: int, b_id: int, last_n: int = 3) -> bool:
+    """B-02 confirmation: a score-based "same model" verdict must also show nearly identical boxes on the same
+    images (mean matched IoU ≥ 0.95 and ≥ 95 % of boxes matched) in their most recent common evals. Two honest
+    models with similar skill can score within the threshold for many evals; their boxes still differ."""
+    from . import evals as evals_mod
+    rows = db.all("SELECT a.eval_id, a.preds_blob AS pa, b.preds_blob AS pb FROM eval_results a JOIN eval_results b "
+                  "ON a.eval_id=b.eval_id JOIN evals e ON e.id=a.eval_id WHERE a.entrant_id=? AND b.entrant_id=? AND "
+                  "a.state='ok' AND b.state='ok' AND e.kind='live' AND e.state IN ('done','partial') "
+                  "ORDER BY e.number DESC LIMIT ?", (a_id, b_id, last_n))
+    if not rows:
+        return False
+    for r in rows:
+        ev = db.one("SELECT * FROM evals WHERE id=?", (r["eval_id"],))
+        gts = evals_mod.gt_images(ch, db.loads(ev["images"], []), db.loads(ev["label_versions"], {}))
+        pa, _, _ = evals_mod._parse_all(ch, gts, evals_mod.get_json(r["pa"]) or {})
+        pb, _, _ = evals_mod._parse_all(ch, gts, evals_mod.get_json(r["pb"]) or {})
+        ag = similarity.prediction_agreement(pa, pb)
+        if ag.get("mean_iou", 0) < 0.95 or ag.get("matched_fraction", 0) < 0.95:
+            return False
+    return True
+
+
 def _first_seen(e: dict, model_hash: str | None) -> int | None:
     """B-08/B-10: earliest first-seen sequence of this model hash in this entrant's repo (any time)."""
     if not model_hash:
@@ -169,7 +191,9 @@ def build(cid: int) -> dict:
             overrides[(o["a_hash"], o["b_hash"])] = similarity.Override(kind=o["decision"])
         try:
             res = similarity.group([t for _, t in ordered], cfg, overrides, baselines)
-            demotions = res.demotions
+            hashes = {t.id: t.model_hash for _, t in ordered}
+            demotions = {cp: orig for cp, orig in res.demotions.items()
+                         if hashes.get(cp) == hashes.get(orig) or _predictions_agree(ch, cp, orig)}
             for row, te in ordered:
                 if te.id in res.baseline_chips:
                     row["chips"].append({"kind": "baseline"})
@@ -180,25 +204,43 @@ def build(cid: int) -> dict:
         except Exception:
             log.exception("tie-break")
     # ranking (W-07) with copy placement (B-20)
-    rank_rows = [window.RankRow(key=r["entrant_id"], official=r["official"] if r["entrant_id"] not in demotions
-                                or s["copy_placement"] == "below" else None,
+    rank_rows = [window.RankRow(key=r["entrant_id"], official=None if (r["entrant_id"] in demotions and
+                                s["copy_placement"] == "exclude") else r["official"],
                                 first_seen=r["first_seen"], provisional=r["provisional"]) for r in rows]
     ranked = {x.key: x for x in window.rank(rank_rows)}
     rows.sort(key=lambda r: ranked[r["entrant_id"]].position)
     for r in rows:
         r["rank"] = ranked[r["entrant_id"]].rank
     if demotions:
+        by_id = {r["entrant_id"]: r for r in rows}
         for copy_id, orig_id in demotions.items():
-            orig = next((r for r in rows if r["entrant_id"] == orig_id), None)
-            cp = next((r for r in rows if r["entrant_id"] == copy_id), None)
-            if not orig or not cp:
-                continue
-            cp["chips"].append({"kind": "same_as", "rank": orig["rank"], "entrant_id": orig_id})
-            if s["copy_placement"] == "below" and cp["rank"] is not None and orig["rank"] is not None \
-                    and cp["rank"] <= orig["rank"]:
+            if copy_id in by_id and orig_id in by_id:
+                by_id[copy_id]["chips"].append({"kind": "same_as", "entrant_id": orig_id})
+        if s["copy_placement"] == "below":
+            # move each copy right after its original (and after earlier copies of it), then renumber:
+            # copies never share a rank with or rank above their original
+            for copy_id, orig_id in sorted(demotions.items(), key=lambda kv: by_id.get(kv[0], {}).get("first_seen") or 0):
+                if copy_id not in by_id or orig_id not in by_id or by_id[orig_id]["rank"] is None:
+                    continue
+                cp = by_id[copy_id]
                 rows.remove(cp)
-                rows.insert(rows.index(orig) + 1, cp)
-                cp["rank"] = orig["rank"] + 1 if cp["rank"] <= orig["rank"] else cp["rank"]
+                at = rows.index(by_id[orig_id]) + 1
+                while at < len(rows) and rows[at]["entrant_id"] in demotions and demotions[rows[at]["entrant_id"]] == orig_id:
+                    at += 1
+                rows.insert(at, cp)
+            prev_key, rank = None, 0
+            for i, r in enumerate(rows):
+                if r["rank"] is None:
+                    continue
+                key = (round(r["official"], 9) if r["official"] is not None else None, r["entrant_id"] in demotions)
+                if key != prev_key or r["entrant_id"] in demotions:
+                    rank = i + 1
+                prev_key = key
+                r["rank"] = rank
+        for r in rows:                                                   # chip shows the original's final rank
+            for c in r["chips"]:
+                if c["kind"] == "same_as":
+                    c["rank"] = by_id[c["entrant_id"]]["rank"]
     unranked_from = next((i for i, r in enumerate(rows) if r["rank"] is None), len(rows))
     final = _final_ranking(ch, s, rows)
     from .scheduler import next_eval_at

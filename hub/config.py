@@ -61,6 +61,7 @@ class Config:
     engine_host: str = ""
     sandbox_image: str = "chub-sandbox:1"
     eval_cores: list[int] = field(default_factory=list)
+    demo: bool = False                     # set only by `python -m hub demo` (simulated sandbox + Gogs)
 
     def path(self, *parts: str) -> Path:
         return self.data_dir.joinpath(*parts)
