@@ -278,6 +278,8 @@ def update(actor: dict, cid: int, changes: dict, *, row_version: int, ip: str = 
                       challenge_id=cid, before={d["key"]: d["before"]}, after={d["key"]: d["after"]},
                       batch_id=batch, revertable=not d["sensitive"])
     ch2 = get(cid)
+    if "end_at" in cols and cols["end_at"] != ch["end_at"] and state != "draft":
+        _channel_hook("on_challenge_extended", cid, ch["end_at"], cols["end_at"])           # H-22 extend
     if score_changed and state != "draft":
         from . import jobs
         jobs.enqueue("rescore_challenge", f"rescore:{cid}:{ch2['score_config_version']}", {"challenge_id": cid},
@@ -388,7 +390,18 @@ def transition(cid: int, to: str, *, actor: dict | None, reason: str = "", extra
                   " VALUES(?,?,?,?,?,?)", (cid, frm, to, (actor or {}).get("id"), reason, clock.iso()))
         audit.log(f"challenge.{to}", actor=actor, object_kind="challenge", object_id=cid, challenge_id=cid,
                   before={"state": frm}, after={"state": to, **(extra or {})}, reason=reason)
+    _channel_hook("on_challenge_transition", cid, frm, to, reason)                      # H-22
     return get(cid)
+
+
+def _channel_hook(name: str, *args) -> None:
+    """System message + notifications in the challenge channel; never breaks the state change itself."""
+    try:
+        from . import channel
+        getattr(channel, name)(*args)
+    except Exception:
+        import logging
+        logging.getLogger("chub.challenges").exception("channel hook %s", name)
 
 
 def open_problems(ch: dict) -> tuple[list[str], list[str]]:

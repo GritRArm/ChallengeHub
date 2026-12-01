@@ -133,7 +133,12 @@ def build(cid: int) -> dict:
             official = None                                                       # W-12
         if e["status"] in ("banned", "test", "frozen") or e["kind"] == "baseline":
             official = None
-        row = {"entrant_id": e["id"], "kind": e["kind"], "status": e["status"],
+        commit_evals, prev = [], None                                              # chart: dotted commit lines
+        for r in rs:
+            if r["content_hash"] != prev:
+                commit_evals.append(ev_number[r["eval_id"]])
+                prev = r["content_hash"]
+        row = {"entrant_id": e["id"], "kind": e["kind"], "status": e["status"], "commit_evals": commit_evals,
                "commit": {"sha7": active["sha"][:7], "at": active["activated_at"] or active["requested_at"]}
                if active else None,
                "model_hash": active["model_hash"] if active else None,

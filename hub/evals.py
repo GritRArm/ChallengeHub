@@ -451,9 +451,30 @@ def finish_if_complete(eval_id: int) -> bool:
     return True
 
 
+def _notify_members(challenge_id: int, eval_id: int) -> None:
+    """H-26: one coalesced "eval done" notice per member; final notices carry no score before finalize."""
+    from . import entrants, notify
+    ev = db.one("SELECT * FROM evals WHERE id=?", (eval_id,))
+    if ev is None or ev["kind"] == "quick":
+        return
+    ch = challenges.get(challenge_id)
+    for r in db.all("SELECT r.entrant_id, r.state, s.after FROM eval_results r LEFT JOIN eval_scores s ON "
+                    "s.result_id=r.id AND s.current=1 WHERE r.eval_id=?", (eval_id,)):
+        e = entrants.get(r["entrant_id"])
+        if e is None or e["kind"] == "baseline":
+            continue
+        for uid in entrants.member_ids(e):
+            notify.eval_done(uid, ch, ev["number"], final=ev["kind"] == "final",
+                             score=r["after"] if r["state"] == "ok" else None, extra={"state": r["state"]})
+
+
 def _after_eval(challenge_id: int, eval_id: int) -> None:
-    """Board rebuild, tie-break, notifications — each optional until its module exists."""
-    for name in ("board", "integrity", "notify"):
+    """Board rebuild, member notifications — each isolated so one failure never blocks the others."""
+    try:
+        _notify_members(challenge_id, eval_id)
+    except Exception:
+        log.exception("notify members")
+    for name in ("board",):
         try:
             mod = __import__(f"hub.{name}", fromlist=["on_eval_finished"])
         except ImportError:

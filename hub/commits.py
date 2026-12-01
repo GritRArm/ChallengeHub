@@ -112,8 +112,8 @@ def check_link(subject_kind: str, subject: dict) -> dict:
     res = gogs.check_verify_file(client(), row["gogs_name"], repo, expected_code=row["code"],
                                  claimed_id=row["gogs_id"])
     if not res.ok:
-        raise ApiError(f"verify_{res.key}", 409, hints=getattr(res, "hints", []), checked=getattr(res, "checked", None),
-                       code=row["code"])
+        raise ApiError(res.key.replace(".", "_"), 409, code=row["code"], params=res.params,
+                       hints=[{"key": k, "params": p} for k, p in res.hints])
     with db.tx():
         db.run("UPDATE verify_codes SET state='used' WHERE id=?", (row["id"],))
         if subject_kind == "user":
