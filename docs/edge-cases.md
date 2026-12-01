@@ -297,7 +297,7 @@ UI Playwright.
 ## M — Scoring math
 | ID | Case | Rule | Test |
 |---|---|---|---|
-| M-01 | 0 GT and 0 predictions on an image | Adds nothing. | parity |
+| M-01 | 0 GT and 0 predictions on an image | Adds nothing to mAP, FP, precision, recall. Exception kept from SN44: the F1 pillar scores such an image 1.0 (and one-sided images 0). | parity |
 | M-02 | GT but no predictions for a class | AP = 0, included. | parity |
 | M-03 | Predictions but no GT for a class | Left out of mAP. Counted as FP. | parity |
 | M-04 | FP pillar | FPPI = FP ÷ images (adaptive IoU). FP = `100·max(0, 1−FPPI/10)`. | U |
@@ -357,7 +357,7 @@ UI Playwright.
 | ID | Case | Rule | Test |
 |---|---|---|---|
 | B-01 | Same hash | Same model at once. | U |
-| B-02 | Score test | Recent 10 (≥ 8, ≥ 2 diffs → different), then historical 10 (≥ 8, ≥ 3 diffs). After-θ scores, both > 0. | U |
+| B-02 | Score test | Recent: filter common evals where both after-θ scores > 0, take the 10 most recent (≥ 8 needed, ≥ 2 diffs → different); then historical 10 from the older ones, hash-ordered with a fixed per-challenge seed (≥ 8, ≥ 3 diffs). Threshold on the hub's 0–100 scale = SN44 value ×100 (profile 1/2/3 → 3.9/4.1/5.0; default 3.9). | U |
 | B-03 | Not enough common evals | No demotion. | U |
 | B-04 | Difference = threshold | Counts as within. | U |
 | B-05 | Honest equal window scores | Never a tie by themselves. | U |
