@@ -223,6 +223,39 @@ def skip_next(request: Request):
     return ok({"skip_next": scheduler.toggle_skip_next(request.state.user, ch)})
 
 
+@api(auth="teacher")
+def delete_eval(request: Request):
+    """W-14/A-04: soft delete (reason + typed slug). Removed from windows, tie-break and streak displays."""
+    ch = load(request)
+    kind = request.path_params["kind"]
+    ev = _eval_or_404(ch, kind, path_int(request, "number"))
+    data = fields(body(request), ("reason", "confirm"), ("reason", "confirm"))
+    if data["confirm"] != ch["slug"]:
+        raise ApiError("confirm_slug", 400)
+    if ev["state"] in ("created", "running"):
+        raise ApiError("eval_running", 409)
+    with db.tx():
+        db.run("UPDATE evals SET state='deleted', reason=? WHERE id=?", (str(data["reason"])[:300], ev["id"]))
+        audit.log("eval.delete", actor=request.state.user, object_kind="eval", object_id=ev["id"],
+                  challenge_id=ch["id"], before={"state": ev["state"]}, after={"state": "deleted"},
+                  reason=str(data["reason"]))
+    board.build(ch["id"])
+    return ok()
+
+
+@api(auth="teacher")
+def rescore(request: Request):
+    """A-05/L-17: re-score every finished eval from stored predictions (old score rows are kept)."""
+    ch = load(request)
+    data = fields(body(request), ("reason",), ("reason",))
+    from .. import jobs
+    jid = jobs.enqueue("rescore_challenge", f"rescore:{ch['id']}:manual:{clock.ts():.0f}", {"challenge_id": ch["id"]},
+                       priority=40)
+    audit.log("eval.rescore", actor=request.state.user, object_kind="challenge", object_id=ch["id"],
+              challenge_id=ch["id"], reason=str(data["reason"]))
+    return ok({"job_id": jid}, status=202)
+
+
 # ------------------------------------------------------------------------------------------- TV link
 def _tv_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
@@ -267,6 +300,8 @@ routes = [
     Route("/api/challenges/{slug}/evals/{kind}/{number:int}", detail, methods=["GET"]),
     Route("/api/evals/{eval_id:int}/images/{idx:int}", eval_image, methods=["GET"]),
     Route("/api/challenges/{slug}/run-now", run_now, methods=["POST"]),
+    Route("/api/challenges/{slug}/evals/{kind}/{number:int}/delete", delete_eval, methods=["POST"]),
+    Route("/api/challenges/{slug}/rescore", rescore, methods=["POST"]),
     Route("/api/challenges/{slug}/skip-next", skip_next, methods=["POST"]),
     Route("/api/challenges/{slug}/tv-link", tv_link, methods=["POST", "DELETE"]),
     Route("/api/tv/{slug}", tv_board, methods=["GET"]),

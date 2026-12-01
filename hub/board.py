@@ -200,6 +200,7 @@ def build(cid: int) -> dict:
                 rows.insert(rows.index(orig) + 1, cp)
                 cp["rank"] = orig["rank"] + 1 if cp["rank"] <= orig["rank"] else cp["rank"]
     unranked_from = next((i for i, r in enumerate(rows) if r["rank"] is None), len(rows))
+    final = _final_ranking(ch, s, rows)
     from .scheduler import next_eval_at
     nxt = next_eval_at(ch)
     cur = db.one("SELECT * FROM evals WHERE challenge_id=? AND state IN ('created','running') ORDER BY id DESC LIMIT 1",
@@ -222,6 +223,7 @@ def build(cid: int) -> dict:
                      "n_images": len(db.loads(e["images"], [])), "n_images_target": e["n_target"]} for e in cols],
         "rows": rows,
         "unranked_from": unranked_from,
+        "final": final,
         "built_at": clock.iso(),
     }
     with db.tx():
@@ -230,6 +232,51 @@ def build(cid: int) -> dict:
                "(challenge_id) DO UPDATE SET version=excluded.version, json=excluded.json, built_at=excluded.built_at",
                (cid, v, db.dumps(snap), clock.iso()))
     return snap
+
+
+def _final_ranking(ch: dict, s: dict, rows: list[dict]) -> dict | None:
+    """F-01…F-21: the final eval's ranking. Score = final eval `after` (own fault = 0; no model / grey = none),
+    or the blend α·window + (1−α)·final when chosen (no window score → not eligible, F-10).
+    Ties: window official score, then a shared rank (F-16). Copies keep their place below the original (F-17)."""
+    ev = db.one("SELECT * FROM evals WHERE challenge_id=? AND kind='final' AND state NOT IN ('superseded','deleted') "
+                "ORDER BY id DESC LIMIT 1", (ch["id"],))
+    if ev is None:
+        return None
+    res = {r["entrant_id"]: dict(r) for r in db.all(
+        "SELECT r.entrant_id, r.state, r.category, r.excluded, s.after FROM eval_results r LEFT JOIN eval_scores s ON "
+        "s.result_id=r.id AND s.current=1 WHERE r.eval_id=?", (ev["id"],))}
+    by_row = {r["entrant_id"]: r for r in rows}
+    out = []
+    for eid, row in by_row.items():
+        if row["kind"] == "baseline" or row["status"] in ("banned", "test", "frozen"):
+            continue
+        r = res.get(eid)
+        if r is None:
+            out.append({"entrant_id": eid, "final": None, "score": None, "state": "no_model", "category": None})
+            continue
+        if r["state"] in ("queued", "running"):
+            fin = None
+        elif r["state"] == "grey":
+            fin = None
+        else:
+            fin = r["after"] if r["after"] is not None else 0.0
+        score = fin
+        if s["final_formula"] == "blend":
+            score = None if fin is None or row["official"] is None else \
+                s["blend_alpha"] * row["official"] + (1 - s["blend_alpha"]) * fin
+        out.append({"entrant_id": eid, "final": fin, "score": score, "state": r["state"], "category": r["category"]})
+    ranked = sorted([x for x in out if x["score"] is not None],
+                    key=lambda x: (-x["score"], -(by_row[x["entrant_id"]]["official"] or -1e9)))
+    prev, rank = None, 0
+    for i, x in enumerate(ranked):
+        key = (round(x["score"], 9), round(by_row[x["entrant_id"]]["official"] or -1e9, 9))
+        if key != prev:
+            rank = i + 1
+        prev = key
+        x["rank"] = rank
+    unranked = [dict(x, rank=None) for x in out if x["score"] is None]
+    return {"eval_number": ev["number"], "state": ev["state"], "formula": s["final_formula"],
+            "rows": ranked + unranked}
 
 
 def on_eval_finished(challenge_id: int, eval_id: int) -> None:
@@ -250,6 +297,8 @@ def view(snap: dict, viewer: dict, ch: dict) -> dict:
     names = snap["challenge"]["names"]
     out = dict(snap)
     out["server_now"] = clock.iso()
+    if out.get("final") and role != "teacher" and ch["state"] not in ("finalized", "archived"):
+        out["final"] = {"hidden": True}                                          # F-07: nothing before finalize
     rows = []
     for r in snap["rows"]:
         if not staff and r["status"] in ("banned", "test", "frozen"):

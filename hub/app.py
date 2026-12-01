@@ -115,6 +115,25 @@ def site_timezone(cfg: Config) -> str:
     return "UTC"
 
 
+def _log_start(cfg: Config) -> None:
+    """A-10: every start is audited. A-09: config.toml changed outside the site → audited (token never logged)."""
+    import hashlib
+    from . import audit
+    try:
+        text = cfg.path("config.toml").read_text(encoding="utf-8-sig")
+        lines = [l for l in text.splitlines() if not l.strip().startswith("bot_token")]
+        h = hashlib.sha256("\n".join(lines).encode()).hexdigest()
+        prev = db.one("SELECT value FROM meta WHERE key='config_hash'")
+        if prev is None:
+            db.run("INSERT INTO meta(key, value) VALUES('config_hash', ?)", (h,))
+        elif prev["value"] != h:
+            db.run("UPDATE meta SET value=? WHERE key='config_hash'", (h,))
+            audit.log("config.changed_outside_site", object_kind="config", object_id="config.toml")
+        audit.log("system.start", object_kind="system", object_id=VERSION)
+    except Exception:
+        log.exception("start log")
+
+
 def create_app(cfg: Config, *, start_background: bool = True) -> Starlette:
     from .api import all_routes
 
@@ -130,6 +149,7 @@ def create_app(cfg: Config, *, start_background: bool = True) -> Starlette:
         st.setup_lock = threading.Lock()
         st.site_tz = site_timezone(cfg)
         st.stop = threading.Event()
+        _log_start(cfg)
         code = security.ensure_setup_code(cfg.data_dir)
         if code:
             log.warning("No teacher account yet. Setup code: %s  (also in %s)", code,

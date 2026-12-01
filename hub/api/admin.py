@@ -175,35 +175,29 @@ def adjustments(request: Request):
 
 @api(auth="teacher")
 def export_grades(request: Request):
-    """GR-27 / final ranking export: one row per student (group mode: per member with periods + adjustment)."""
+    """GR-27: one row per student (group mode: per member with periods + adjustment). Uses the same final
+    ranking as the board (F-16), so the file always matches the screen."""
     ch = load(request)
     snap = board.build(ch["id"])
-    final = {r["entrant_id"]: r for r in db.all(
-        "SELECT r.entrant_id, s.after, r.state, r.category FROM eval_results r JOIN evals e ON e.id=r.eval_id "
-        "LEFT JOIN eval_scores s ON s.result_id=r.id AND s.current=1 WHERE e.challenge_id=? AND e.kind='final' AND "
-        "e.state<>'superseded'", (ch["id"],))}
-    s = challenges.settings_of(ch)
-    rows = [["rank", "entrant", "kind", "student_login", "student_name", "nickname", "member_from", "member_to",
-             "window_official", "window_provisional", "final_score", "final_state", "group_score", "adjustment",
-             "adjustment_note", "grade"]]
-
-    def final_score(eid):
-        f = final.get(eid)
-        if f is None:
-            return None, "no_model"
-        return (f["after"] if f["after"] is not None else 0.0), f["state"]
-    for r in snap["rows"]:
-        e = entrants.get(r["entrant_id"])
-        if e["kind"] == "baseline" or e["status"] == "test":
+    final = {r["entrant_id"]: r for r in (snap.get("final") or {}).get("rows", [])}
+    window = {r["entrant_id"]: r for r in snap["rows"]}
+    order = [r["entrant_id"] for r in (snap.get("final") or {}).get("rows", [])] or [r["entrant_id"] for r in snap["rows"]]
+    rows = [["final_rank", "window_rank", "entrant", "kind", "student_login", "student_name", "nickname", "member_from",
+             "member_to", "window_official", "window_provisional", "final_eval_score", "final_state", "final_score",
+             "adjustment", "adjustment_note", "grade"]]
+    for eid in order:
+        e = entrants.get(eid)
+        w = window.get(eid, {})
+        f = final.get(eid, {})
+        if e is None or e["kind"] == "baseline" or e["status"] == "test":
             continue
-        fs, fstate = final_score(e["id"])
-        base = fs
-        if s["final_formula"] == "blend" and fs is not None:
-            base = None if r["official"] is None else s["blend_alpha"] * r["official"] + (1 - s["blend_alpha"]) * fs
+        base = f.get("score")
+        common = [f.get("rank"), w.get("rank")]
+        tail = [w.get("official"), w.get("provisional"), f.get("final"), f.get("state"), base]
         if e["kind"] == "user":
             u = db.one("SELECT username, name, nickname FROM users WHERE id=?", (e["user_id"],))
-            rows.append([r["rank"], u["nickname"], "user", u["username"], u["name"], u["nickname"], "", "",
-                         r["official"], r["provisional"], fs, fstate, base, "", "", base])
+            rows.append(common + [u["nickname"], "user", u["username"], u["name"], u["nickname"], "", ""] + tail
+                        + ["", "", base])
         else:
             g = db.one("SELECT * FROM groups WHERE id=?", (e["group_id"],))
             for m in db.all("SELECT gm.*, u.username, u.name, u.nickname FROM group_members gm JOIN users u ON "
@@ -211,9 +205,9 @@ def export_grades(request: Request):
                             (g["id"],)):
                 adj = db.one("SELECT * FROM adjustments WHERE challenge_id=? AND user_id=?", (ch["id"], m["user_id"]))
                 grade = None if base is None else base + (adj["points"] if adj else 0.0)
-                rows.append([r["rank"], g["name"], "group", m["username"], m["name"], m["nickname"], m["joined_at"],
-                             m["left_at"], r["official"], r["provisional"], fs, fstate, base,
-                             adj["points"] if adj else "", adj["note"] if adj else "", grade])
+                rows.append(common + [g["name"], "group", m["username"], m["name"], m["nickname"], m["joined_at"],
+                                      m["left_at"]] + tail + [adj["points"] if adj else "",
+                                                             adj["note"] if adj else "", grade])
     audit.log("grades.export", actor=request.state.user, object_kind="challenge", object_id=ch["id"],
               challenge_id=ch["id"])
     return csv_response(rows, f"{ch['slug']}-results.csv")
