@@ -42,6 +42,7 @@ const routes: ExtRoute[] = [
   { path: '/c/:slug/validate/notes', component: lazy(() => import('./views/validator/Notes.svelte')), roles: STAFF, nav: 'data' },
   { path: '/c/:slug/validate/rerun', component: lazy(() => import('./views/validator/Rerun.svelte')), roles: STAFF, nav: 'data' },
   { path: '/c/:slug/validate/ties', component: lazy(() => import('./views/validator/Ties.svelte')), roles: T, nav: 'data' },
+  { path: '/c/:slug/validate/contribute', component: lazy(() => import('./views/validator/Contribute.svelte')), roles: STAFF, nav: 'data' },
 ];
 
 export default routes;

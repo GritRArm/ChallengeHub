@@ -73,6 +73,8 @@
     if (f?.type === 'bool') return v ? t('common.on') : t('common.off');
     if (f?.type === 'select') return t(`control.opt.${v}`);
     if (f?.type === 'time') return new Date(String(v)).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    if (f?.type === 'longtext') return t('control.spec_changed');                       // never paste the whole spec into a diff
+    if (f?.type === 'classes') return Array.isArray(v) ? v.map((x: any) => x?.name ?? x?.key ?? String(x)).join(', ') : String(v).split('\n').join(', '); // eslint-disable-line @typescript-eslint/no-explicit-any
     return `${v}${f?.unit ? ' ' + t(`unit.${f.unit}`) : ''}`;
   };
   const pretty = (key: string, v: unknown): string => {
@@ -118,10 +120,12 @@
     if (a.id === 'stop') Object.assign(body, { reason, confirm: slug });
     if (a.id === 'reopen') Object.assign(body, { reason, confirm: slug, end_at: fromLocal(endAt) });
     if (a.id === 'finalize') Object.assign(body, { confirm: slug });
+    if ((a.id === 'rescore' || a.id === 'rejudge_latency') && reason.trim()) body.reason = reason.trim();
     confirmAct = null; err = '';
     try {
       if (a.id === 'run_now') await api.runNow(slug);
       else if (a.id === 'skip_next') skipNext = await api.skipNext(slug);
+      else if (a.id === 'rejudge_latency') await api.lifecycle(slug, 'rejudge-latency', body);
       else await api.lifecycle(slug, a.id, body);
       toast(t(`control.done.${a.id}`));
       await load();
@@ -142,7 +146,8 @@
 <div class="page ctrl" class:withbar={dirty.length > 0}>
   <div class="page-head">
     <div class="col" style="gap:2px"><h1>{t('control.title')}</h1><span class="sub">{ch ? ch.title : t('control.sub')}</span></div>
-    {#if ch}<span class="chip {stateTone(ch.state)}">{t(`state.${ch.state}`)}</span>{/if}
+    {#if ch}<span class="chip {stateTone(ch.state)}">{t(`state.${ch.state}`)}</span>
+      <span class="spacer"></span><a class="btn sm" href="/challenges/new?from={slug}" use:link data-tip={t('newch.dup_tip')}><Icon name="copy" size={15} />{t('newch.duplicate')}</a>{/if}
   </div>
 
   <nav class="jump noscrollbar" aria-label={t('control.jump')}>
@@ -165,7 +170,7 @@
 
     <div class="grid">
       {#each GROUPS as g (g.id)}
-        <section class="g glass" id="g-{g.id}" class:span={g.id === 'status' || g.id === 'pools'}>
+        <section class="g glass" id="g-{g.id}" class:span={g.id === 'status' || g.id === 'pools' || g.id === 'about'}>
           <header><span class="gi"><Icon name={g.icon} size={16} /></span><h2>{t(`control.group.${g.id}`)}</h2>
             <button class="help" type="button" data-tip={t(`control.help.${g.id}`)} aria-label={t(`control.help.${g.id}`)}><Icon name="circle-question-mark" size={15} /></button></header>
 
@@ -200,10 +205,15 @@
               {#each g.fields as f (f.key)}
                 {@const changed = draft[f.key] !== base[f.key]}
                 {@const off = (f.where === 'hours' && f.key !== 'eh_enabled' && !draft.eh_enabled)}
-                <div class="f" class:dirty={changed} class:tm={f.type === 'time'} class:off>
+                <div class="f" class:dirty={changed} class:tm={f.type === 'time'} class:long={f.type === 'longtext' || f.type === 'classes'} class:off>
                   <label for="f-{f.key}">{label(f.key)}</label>
                   <div class="ctl">
                     {#if locked(f)}<span class="lockedv" data-tip={t('control.locked')}><Icon name="lock" size={13} />{show(f, base[f.key])}</span>
+                    {:else if f.type === 'longtext'}
+                      <textarea id="f-{f.key}" class="input mono" rows="8" bind:value={draft[f.key] as string} placeholder={t('control.spec_ph')}></textarea>
+                    {:else if f.type === 'classes'}
+                      <span class="col" style="gap:4px;flex:1"><textarea id="f-{f.key}" class="input mono" rows="4" bind:value={draft[f.key] as string} placeholder={t('control.classes_ph')}></textarea>
+                        <small class="faint">{t('control.classes_hint')}</small></span>
                     {:else if f.type === 'bool'}
                       <input id="f-{f.key}" class="switch" type="checkbox" bind:checked={draft[f.key] as boolean} />
                     {:else if f.type === 'select'}
@@ -289,6 +299,10 @@
 {/if}
 
 <style>
+  .f.long { grid-template-columns: 1fr; align-items: start; } .f.long .ctl { width: 100%; align-items: flex-start; }
+  .f.long .lockedv { white-space: pre-line; text-align: left; } .ctl input[type='text'] { text-align: left; }
+  .f.long .ctl .input { text-align: left; }
+  .f.long textarea { width: 100%; min-height: 6em; resize: vertical; font-size: 0.88rem; line-height: 1.5; }
   .ctrl { padding-bottom: 40px; } .ctrl.withbar { padding-bottom: 130px; }
   .jump { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; position: sticky; top: calc(var(--header-h) + 6px); z-index: 20; }
   .jump .chip { height: 28px; padding: 0 11px; background: var(--glass-strong); -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); cursor: pointer; } .jump .chip:hover { color: var(--t1); text-decoration: none; border-color: var(--accent-2); }

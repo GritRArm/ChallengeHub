@@ -203,6 +203,18 @@ def build(cid: int) -> dict:
                         next(r for r, t in ordered if t.id == m)["chips"].append({"kind": "teacher_decides"})
         except Exception:
             log.exception("tie-break")
+    elif tie_ents:
+        # B-15: private mode has no tie-break and nobody is demoted, but the teacher gets a note for every pair of
+        # entrants that submitted exactly the same model (view() hides this chip from everyone else).
+        by_hash: dict = {}
+        for row, te in tie_ents:
+            if te.model_hash:
+                by_hash.setdefault(te.model_hash, []).append(row)
+        for same in by_hash.values():
+            if len(same) > 1:
+                for row in same:
+                    row["chips"].append({"kind": "same_hash_note",
+                                         "with": [o["entrant_id"] for o in same if o is not row]})
     # ranking (W-07) with copy placement (B-20)
     rank_rows = [window.RankRow(key=r["entrant_id"], official=None if (r["entrant_id"] in demotions and
                                 s["copy_placement"] == "exclude") else r["official"],
@@ -242,7 +254,7 @@ def build(cid: int) -> dict:
                 if c["kind"] == "same_as":
                     c["rank"] = by_id[c["entrant_id"]]["rank"]
     unranked_from = next((i for i, r in enumerate(rows) if r["rank"] is None), len(rows))
-    final = _final_ranking(ch, s, rows)
+    final = _final_ranking(ch, s, rows, demotions)
     from .scheduler import next_eval_at
     nxt = next_eval_at(ch)
     cur = db.one("SELECT * FROM evals WHERE challenge_id=? AND state IN ('created','running') ORDER BY id DESC LIMIT 1",
@@ -276,14 +288,19 @@ def build(cid: int) -> dict:
     return snap
 
 
-def _final_ranking(ch: dict, s: dict, rows: list[dict]) -> dict | None:
+def _final_ranking(ch: dict, s: dict, rows: list[dict], demotions: dict | None = None) -> dict | None:
     """F-01…F-21: the final eval's ranking. Score = final eval `after` (own fault = 0; no model / grey = none),
     or the blend α·window + (1−α)·final when chosen (no window score → not eligible, F-10).
-    Ties: window official score, then a shared rank (F-16). Copies keep their place below the original (F-17)."""
+    Ties: window official score, then a shared rank (F-16).
+    Copies (F-17): `demotions` {copy: original} are the copy groups the live evals ended with (public mode; the
+    final eval itself never changes them). copy_placement "below": a copy is placed right below its original and
+    never shares its rank; "exclude": the copy is left out of the ranking. Entrants the teacher excluded from the
+    final (F-08) are listed unranked."""
     ev = db.one("SELECT * FROM evals WHERE challenge_id=? AND kind='final' AND state NOT IN ('superseded','deleted') "
                 "ORDER BY id DESC LIMIT 1", (ch["id"],))
     if ev is None:
         return None
+    demotions = demotions or {}
     res = {r["entrant_id"]: dict(r) for r in db.all(
         "SELECT r.entrant_id, r.state, r.category, r.excluded, s.after FROM eval_results r LEFT JOIN eval_scores s ON "
         "s.result_id=r.id AND s.current=1 WHERE r.eval_id=?", (ev["id"],))}
@@ -296,9 +313,7 @@ def _final_ranking(ch: dict, s: dict, rows: list[dict]) -> dict | None:
         if r is None:
             out.append({"entrant_id": eid, "final": None, "score": None, "state": "no_model", "category": None})
             continue
-        if r["state"] in ("queued", "running"):
-            fin = None
-        elif r["state"] == "grey":
+        if r["state"] in ("queued", "running") or r["state"] == "grey" or r["excluded"]:
             fin = None
         else:
             fin = r["after"] if r["after"] is not None else 0.0
@@ -306,13 +321,34 @@ def _final_ranking(ch: dict, s: dict, rows: list[dict]) -> dict | None:
         if s["final_formula"] == "blend":
             score = None if fin is None or row["official"] is None else \
                 s["blend_alpha"] * row["official"] + (1 - s["blend_alpha"]) * fin
-        out.append({"entrant_id": eid, "final": fin, "score": score, "state": r["state"], "category": r["category"]})
-    ranked = sorted([x for x in out if x["score"] is not None],
-                    key=lambda x: (-x["score"], -(by_row[x["entrant_id"]]["official"] or -1e9)))
+        item = {"entrant_id": eid, "final": fin, "score": score, "state": r["state"], "category": r["category"]}
+        if r["excluded"]:
+            item["excluded"] = r["excluded"]
+        if eid in demotions and demotions[eid] in by_row:
+            item["same_as"] = demotions[eid]
+            if s["copy_placement"] == "exclude":
+                item["score"] = None
+        out.append(item)
+
+    def win(x):
+        return by_row[x["entrant_id"]]["official"] or -1e9
+    ranked = sorted([x for x in out if x["score"] is not None], key=lambda x: (-x["score"], -win(x)))
+    if s["copy_placement"] == "below":
+        ids = {x["entrant_id"]: x for x in ranked}
+        for copy_id, orig_id in sorted(demotions.items(), key=lambda kv: by_row.get(kv[0], {}).get("first_seen") or 0):
+            if copy_id not in ids or orig_id not in ids:
+                continue
+            cp = ids[copy_id]
+            ranked.remove(cp)
+            at = ranked.index(ids[orig_id]) + 1
+            while at < len(ranked) and ranked[at].get("same_as") == orig_id:
+                at += 1
+            ranked.insert(at, cp)
     prev, rank = None, 0
     for i, x in enumerate(ranked):
-        key = (round(x["score"], 9), round(by_row[x["entrant_id"]]["official"] or -1e9, 9))
-        if key != prev:
+        copy = "same_as" in x and x["same_as"] in {y["entrant_id"] for y in ranked}
+        key = (round(x["score"], 9), round(win(x), 9), copy)
+        if key != prev or copy:
             rank = i + 1
         prev = key
         x["rank"] = rank
@@ -356,6 +392,8 @@ def view(snap: dict, viewer: dict, ch: dict) -> dict:
             "SELECT 1 FROM group_members WHERE group_id=? AND user_id=? AND state='active'", (e["group_id"], viewer["id"]))
         r2["mine"] = bool(mine)
         r2["can_open"] = bool(staff or mine or snap["challenge"]["students_see_others"])
+        if role != "teacher":
+            r2["chips"] = [c for c in r2["chips"] if c["kind"] != "same_hash_note"]          # B-15: teacher only
         if not staff:
             r2.pop("model_hash", None)
             r2["chips"] = [c for c in r2["chips"] if c["kind"] in ("same_as", "baseline", "excluded_latency")]

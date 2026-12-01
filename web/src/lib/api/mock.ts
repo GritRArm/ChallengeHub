@@ -270,7 +270,7 @@ export const mock: Api = {
       const commit = [...e.commits].reverse().find((x) => x <= n) ?? 1;
       rows.push({ number: n, at: iso(evalTime(n)), outcome: c.outcome as Outcome, raw: c.raw, after: c.after, map: c.pillars?.mAP ?? null, fp: c.pillars?.FP ?? null, p95_ms: c.outcome === 'ok' ? p95For(e, n) : null, latency: c.latency, sha7: commit === e.commits[e.commits.length - 1] ? e.sha : e.sha.split('').reverse().join(''), top: tops.has(e.id), reason: c.reason });
     }
-    return wait({ entrant: { id: e.id, name: e.name, repo: e.repo }, rows, window: { official: row.official, provisional: row.provisional, counted: row.evals_counted, min: 30, rank: row.rank, of: b.rows.filter((r) => r.rank != null).length } });
+    return wait({ entrant: { id: e.id, name: e.name, repo: e.repo }, rows, final: null, window: { official: row.official, provisional: row.provisional, counted: row.evals_counted, min: 30, rank: row.rank, of: b.rows.filter((r) => r.rank != null).length } });
   },
   async evalDetail(_slug, n) {
     const e = myEntrant();

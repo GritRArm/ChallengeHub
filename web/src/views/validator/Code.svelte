@@ -15,10 +15,17 @@
   import { tt, bytes } from '../../lib/teacherTexts.svelte';
   import { tapi, errText } from '../../lib/api/teacher';
   import { dayTime } from '../../lib/format';
+  import Confirm from '../../lib/components/teacher/Confirm.svelte';
+  import { session } from '../../lib/session.svelte';
+  import { toast } from '../../lib/toast.svelte';
 
   let { slug, query }: { slug: string; query: URLSearchParams } = $props();
   let ents = $state<any[] | null>(null);
   let commits = $state<any[] | null>(null);
+  // C-40: the teacher invalidates a commit — its evals are flagged; policy "zero" (cheating) or "exclude" (not counted)
+  const teacher = $derived(session.me?.role === 'teacher');
+  let inv = $state<{ c: any; policy: 'zero' | 'exclude' } | null>(null);
+  async function reloadCommits() { commits = (await tapi.get(`/api/challenges/${slug}/commits?entrant=${eid}`)).commits; }
   let err = $state('');
   let open = $state<null | { commit: any; path: string; text?: string; meta?: any }>(null);
   let loadingFile = $state(false);
@@ -75,7 +82,10 @@
             <li class="cm">
               <div class="t-bar"><b class="t-mono">{c.sha7}</b><CopyBtn text={c.sha} /><span class="chip {tone(c.state)}">{tt(`code.state.${c.state}`)}</span>
                 {#if c.source === 'teacher_upload'}<span class="chip accent">{tt('code.source.teacher_upload')}</span>{/if}
-                <span class="faint">{dayTime(c.requested_at)}</span>{#if c.message}<span class="faint ellipsis">· {c.message}</span>{/if}</div>
+                <span class="faint">{dayTime(c.requested_at)}</span>{#if c.message}<span class="faint ellipsis">· {c.message}</span>{/if}
+                {#if teacher && ['active', 'superseded', 'final'].includes(c.state)}<span class="spacer"></span>
+                  <button class="btn sm ghost" onclick={() => (inv = { c, policy: 'exclude' })}>{tt('code.invalidate_exclude')}</button>
+                  <button class="btn sm ghost danger" onclick={() => (inv = { c, policy: 'zero' })}>{tt('code.invalidate_zero')}</button>{/if}</div>
               <div class="t-chips">
                 {#each c.files as f (f.path)}
                   <button class="chip file" class:on={open?.commit.id === c.id && open?.path === f.path} onclick={() => show(c, f)}><Icon name={f.path.endsWith('.onnx') ? 'cpu' : 'file-code'} size={12} />{f.path} <span class="faint">{bytes(f.size)}</span></button>
@@ -96,6 +106,12 @@
     </div>
   </div>
 </div>
+
+{#if inv}
+  <Confirm title={tt(`code.invalidate_${inv.policy}`)} text={tt(`code.invalidate_text_${inv.policy}`, { sha: inv.c.sha7 })} reason danger
+    run={async (v) => { await tapi.post(`/api/commits/${inv!.c.id}/invalidate`, { reason: v.reason, policy: inv!.policy }); toast(tt('code.invalidated')); await reloadCommits(); }}
+    onclose={() => (inv = null)} />
+{/if}
 
 <style>
   .lay { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; align-items: start; } .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

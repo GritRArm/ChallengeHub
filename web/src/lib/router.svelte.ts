@@ -3,12 +3,15 @@ import { matchExt, type ExtMatch } from './extRoutes';
 
 export type RouteName =
   | 'home' | 'board' | 'evals' | 'eval' | 'control' | 'data' | 'groups' | 'admin' | 'tv' | 'appearance' | 'notfound'
-  | 'setup' | 'signin' | 'signup' | 'pending' | 'password' | 'gogs' | 'challenges' | 'challenge' | 'model' | 'check' | 'kit' | 'group';
+  | 'setup' | 'signin' | 'signup' | 'pending' | 'password' | 'gogs' | 'challenges' | 'challenge' | 'model' | 'check' | 'kit' | 'group'
+  | 'newchallenge';
 
 export interface Route {
   name: RouteName;
   slug: string;
   n: number;
+  /** Eval pages only: 'final' for /c/<slug>/evals/final/<n>, otherwise live. */
+  kind?: 'live' | 'final';
   /** Set when an extra (teacher / validator) route matched: App hands it to ExtHost. */
   ext?: ExtMatch;
   path: string;
@@ -25,10 +28,12 @@ export function parse(url: URL): Route {
   if (path === '/' || path === '/home') return { ...base, name: 'home' };
   if (path === '/settings/appearance') return { ...base, name: 'appearance' };
   const simple: Record<string, RouteName> = { '/setup': 'setup', '/signin': 'signin', '/signup': 'signup', '/pending': 'pending',
-    '/settings/password': 'password', '/settings/gogs': 'gogs', '/challenges': 'challenges' };
+    '/settings/password': 'password', '/settings/gogs': 'gogs', '/challenges': 'challenges',
+    '/challenges/new': 'newchallenge' };
   if (simple[path]) return { ...base, name: simple[path] };
   if ((m = path.match(/^\/tv\/([\w-]+)$/))) return { ...base, name: 'tv', slug: m[1] };
-  if ((m = path.match(/^\/c\/([\w-]+)\/evals\/(\d+)$/))) return { ...base, name: 'eval', slug: m[1], n: +m[2] };
+  if ((m = path.match(/^\/c\/([\w-]+)\/evals\/(\d+)$/))) return { ...base, name: 'eval', slug: m[1], n: +m[2], kind: 'live' };
+  if ((m = path.match(/^\/c\/([\w-]+)\/evals\/final\/(\d+)$/))) return { ...base, name: 'eval', slug: m[1], n: +m[2], kind: 'final' };
   if ((m = path.match(/^\/c\/([\w-]+)$/))) return { ...base, name: 'challenge', slug: m[1] };
   if ((m = path.match(/^\/c\/([\w-]+)\/model\/check$/))) return { ...base, name: 'check', slug: m[1] };
   if ((m = path.match(/^\/c\/([\w-]+)\/(board|evals|control|data|groups|admin|model|kit|group)$/)))

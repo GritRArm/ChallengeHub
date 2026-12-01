@@ -1,7 +1,9 @@
 <!--
   EvalDetail.svelte
   Shows: One eval: score tiles, per-class AP, latency stats, logs (copyable) and the image gallery. Lazy-loaded.
-  API data: api.evalDetail(slug, number).
+  Live evals: /c/<slug>/evals/<n>; the final eval: /c/<slug>/evals/final/<n>. `?entrant=<id>` opens someone else's
+  result (teacher, validator, or classmates when the challenge allows it). A missing or forbidden eval shows a message.
+  API data: api.evalDetail(slug, number, kind, entrant).
 -->
 <script lang="ts">
   import Icon from '../lib/components/Icon.svelte';
@@ -14,11 +16,31 @@
   import { t } from '../lib/i18n.svelte';
   import { link, navigate } from '../lib/router.svelte';
   import { dayTime, f1, f2 } from '../lib/format';
+  import { session } from '../lib/session.svelte';
+  import { real } from '../lib/api/client';
+  import { toast } from '../lib/toast.svelte';
 
-  let { slug, n }: { slug: string; n: number } = $props();
+  let { slug, n, kind = 'live', entrant }: { slug: string; n: number; kind?: 'live' | 'final'; entrant?: number } = $props();
   let d = $state<EvalDetail | null>(null);
+  let failed = $state(false);
   let logsOpen = $state(false);
-  $effect(() => { d = null; api.evalDetail(slug, n).then((x) => (d = x)); });
+  $effect(() => { d = null; failed = false; api.evalDetail(slug, n, kind, entrant).then((x) => (d = x)).catch(() => (failed = true)); });
+  const q = $derived(entrant ? `?entrant=${entrant}` : '');
+  const back = $derived(entrant ? `/c/${slug}/board` : `/c/${slug}/evals`);
+  // W-14 / A-04: the teacher can delete a live eval (reason + typed short name); it leaves windows, tie-break, streaks
+  const teacher = $derived(session.me?.role === 'teacher');
+  let delOpen = $state(false);
+  let delReason = $state('');
+  let delTyped = $state('');
+  let delErr = $state('');
+  async function delEval() {
+    delErr = '';
+    try {
+      await real.deleteEval(slug, kind, n, delReason.trim(), delTyped.trim());
+      toast(t('control.done.delete_eval'));
+      navigate(`/c/${slug}/board`);
+    } catch (e) { delErr = (e as Error).message; }
+  }
   const tone = $derived(d ? ({ ok: 'ok', own_fail: 'fault', grey: 'grey', running: 'accent', queued: 'wait', empty: 'grey' } as Record<string, string>)[d.outcome] : 'grey');
   const latPct = $derived(d ? Math.min(100, (d.latency.p95 / d.latency.limit) * 100) : 0);
   const latCls = $derived(d ? ({ pass: 'pass', '1': 'l1', '2': 'l2', '3': 'l3', bad_output: 'bad', not_measured: 'nm' } as Record<string, string>)[d.latency.verdict] : 'nm');
@@ -26,18 +48,37 @@
 
 <div class="page">
   <div class="page-head">
-    <a class="btn sm ghost" href="/c/{slug}/evals" use:link><Icon name="chevron-left" size={16} />{t('evals.title')}</a>
+    <a class="btn sm ghost" href={back} use:link><Icon name="chevron-left" size={16} />{entrant ? t('nav.board') : t('evals.title')}</a>
     <div class="spacer"></div>
-    <button class="icon-btn" disabled={n <= 1} onclick={() => navigate(`/c/${slug}/evals/${n - 1}`)} aria-label={t('common.prev')}><Icon name="chevron-left" /></button>
-    <button class="icon-btn" onclick={() => navigate(`/c/${slug}/evals/${n + 1}`)} aria-label={t('common.next')}><Icon name="chevron-right" /></button>
+    {#if teacher && kind === 'live' && d}<button class="btn sm ghost danger" onclick={() => (delOpen = !delOpen)}><Icon name="trash" size={15} />{t('control.action.delete_eval')}</button>{/if}
+    {#if kind === 'live'}
+      <button class="icon-btn" disabled={n <= 1} onclick={() => navigate(`/c/${slug}/evals/${n - 1}${q}`)} aria-label={t('common.prev')}><Icon name="chevron-left" /></button>
+      <button class="icon-btn" disabled={!!d?.last && n >= d.last} onclick={() => navigate(`/c/${slug}/evals/${n + 1}${q}`)} aria-label={t('common.next')}><Icon name="chevron-right" /></button>
+    {/if}
   </div>
 
-  {#if !d}
+  {#if delOpen}
+    <div class="glass delbox" role="alertdialog" aria-modal="false" tabindex="-1" aria-label={t('control.action.delete_eval')}>
+      <p>{t('eval.delete_text', { n, slug })}</p>
+      <input class="input" bind:value={delReason} placeholder={t('control.reason')} aria-label={t('control.reason')} />
+      <input class="input mono" bind:value={delTyped} placeholder={slug} aria-label={t('eval.delete_type', { slug })} />
+      {#if delErr}<p class="t-fault">{delErr}</p>{/if}
+      <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn ghost" onclick={() => (delOpen = false)}>{t('common.cancel')}</button>
+        <button class="btn danger" disabled={delReason.trim().length < 3 || delTyped.trim() !== slug} onclick={delEval}><Icon name="trash" size={15} />{t('control.action.delete_eval')}</button></div>
+    </div>
+  {/if}
+
+  {#if failed}
+    <div class="empty glass"><div class="ico"><Icon name="circle-question-mark" size={22} /></div>
+      <h3>{t('eval.none_title', { n })}</h3><p>{t('eval.none_body')}</p>
+      <a class="btn" href={back} use:link>{entrant ? t('nav.board') : t('evals.title')}</a></div>
+  {:else if !d}
     <div class="kpis">{#each Array(5) as _, i (i)}<div class="kpi glass"><Skeleton w="60%" h="0.8rem" /><Skeleton w="50%" h="1.7rem" /></div>{/each}</div>
     <Skeleton w="100%" h="260px" r="16px" />
   {:else}
     <div class="titlerow">
-      <h1>{t('eval.title', { n: d.number })}</h1>
+      <h1>{d.kind === 'final' ? t('eval.final_title') : t('eval.title', { n: d.number })}</h1>
+      {#if d.entrant}<span class="chip">{d.entrant.name}</span>{/if}
       <span class="chip {tone}">{t(`outcome.${d.outcome}`)}</span>
       <span class="faint">{dayTime(d.at)}</span>
       <span class="faint sha"><code>{d.sha7}</code><CopyBtn text={d.sha7} label={t('board.copy_commit')} /></span>
@@ -87,19 +128,28 @@
       </section>
     </div>
 
+    {#if d.logs.length}
     <section class="card pad logs">
       <button class="lh" onclick={() => (logsOpen = !logsOpen)} aria-expanded={logsOpen}><Icon name="terminal" size={16} /><h2>{t('eval.logs')}</h2><span class="faint">{t('eval.log_lines', { n: d.logs.length })}</span><span class="spacer"></span><Icon name={logsOpen ? 'chevron-down' : 'chevron-right'} size={16} /></button>
       {#if logsOpen}
         <div class="lbox"><pre class="mono">{d.logs.join('\n')}</pre><span class="cp"><CopyBtn text={d.logs.join('\n')} label={t('eval.copy_logs')} /></span></div>
       {/if}
     </section>
+    {/if}
 
-    <Gallery images={d.images} classes={d.classes.map((c) => c.name)} />
+    {#if d.images_shown}
+      <Gallery images={d.images} classes={d.classes.map((c) => c.name)} />
+    {:else}
+      <p class="faint note"><Icon name="lock" size={14} /> {d.kind === 'final' ? t('eval.final_images_hidden') : t('eval.images_hidden')}</p>
+    {/if}
     {/if}
   {/if}
 </div>
 
 <style>
+  .delbox { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--fault); margin-bottom: 12px; }
+  .delbox p { margin: 0; } .t-fault { color: var(--fault); }
+  .note { display: flex; align-items: center; gap: 8px; margin: 4px 2px; }
   .titlerow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .sha { display: inline-flex; align-items: center; gap: 2px; }
   .notice { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: var(--radius-md); border: 1px solid var(--c); background: var(--bg); font-size: 0.92rem; }
   .notice.fault { --c: var(--fault); --bg: var(--fault-bg); color: var(--fault); } .notice.grey { --c: var(--grey); --bg: var(--grey-bg); color: var(--grey); } .notice.wait { --c: var(--wait); --bg: var(--wait-bg); color: var(--wait); }

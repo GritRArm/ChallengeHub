@@ -5,7 +5,7 @@
  */
 import type { ChallengeFull } from './api/types';
 
-export type FieldType = 'number' | 'bool' | 'select' | 'text' | 'time' | 'hours';
+export type FieldType = 'number' | 'bool' | 'select' | 'text' | 'time' | 'hours' | 'longtext' | 'classes';
 export interface Field {
   key: string;
   type: FieldType;
@@ -26,6 +26,12 @@ const S = (key: string, type: FieldType, o: Partial<Field> = {}): Field => ({ ke
 const C = (key: string, type: FieldType, o: Partial<Field> = {}): Field => ({ key, type, where: 'column', ...o });
 
 export const GROUPS: Group[] = [
+  // About: what students read and which repo they push to. Classes are frozen once the challenge opens (I-17);
+  // the repo name may change later, it applies to new joiners only (E-08).
+  { id: 'about', icon: 'info', fields: [
+    C('title', 'text'), C('repo_name', 'text'), C('verify_repo', 'text'),
+    C('classes', 'classes', { frozen: true }), C('spec_md', 'longtext'),
+  ] },
   { id: 'period', icon: 'calendar', fields: [
     C('start_at', 'time'), C('end_at', 'time'), S('pause_blocks_commits', 'bool'), S('extend_on_pause', 'bool'),
   ] },
@@ -74,7 +80,8 @@ export function flatten(ch: ChallengeFull): Values {
   const v: Values = {};
   const s = ch.settings ?? {};
   for (const g of GROUPS) for (const f of g.fields) {
-    if (f.where === 'column') v[f.key] = ((ch as unknown as Record<string, unknown>)[f.key] as string) ?? '';
+    if (f.type === 'classes') v[f.key] = classesToText(ch.classes ?? []);
+    else if (f.where === 'column') v[f.key] = ((ch as unknown as Record<string, unknown>)[f.key] as string) ?? '';
     else if (f.where === 'setting') v[f.key] = s[f.key];
   }
   v.w_map50 = s.weights?.map50 ?? 0;
@@ -85,6 +92,18 @@ export function flatten(ch: ChallengeFull): Values {
   return v;
 }
 
+/** Classes are edited as text, one class per line in id order (line 1 = class id 0): `apple` or `key = Name`. */
+export function classesToText(cls: { key: string; name: string }[]): string {
+  return cls.map((c) => (c.name && c.name !== c.key ? `${c.key} = ${c.name}` : c.key)).join('\n');
+}
+export function textToClasses(text: string): { key: string; name: string }[] {
+  return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [k, ...rest] = l.split('=');
+    const key = k.trim();
+    return { key, name: rest.join('=').trim() || key };
+  });
+}
+
 /** The PATCH body for the keys the teacher changed. */
 export function toChanges(keys: string[], draft: Values, ch: ChallengeFull): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -93,7 +112,8 @@ export function toChanges(keys: string[], draft: Values, ch: ChallengeFull): Rec
   for (const k of keys) {
     const f = GROUPS.flatMap((g) => g.fields).find((x) => x.key === k);
     if (!f) continue;
-    if (f.where === 'column') out[k] = draft[k];
+    if (f.type === 'classes') out[k] = textToClasses(String(draft[k]));
+    else if (f.where === 'column') out[k] = draft[k];
     else if (f.where === 'setting') settings[k] = draft[k];
   }
   if (touched.has('w_map50') || touched.has('w_fp')) {
@@ -106,15 +126,22 @@ export function toChanges(keys: string[], draft: Values, ch: ChallengeFull): Rec
   return out;
 }
 
+/** Repair tools: re-score every eval with the current reviewed labels and scoring settings (L-18, I-04, R-03), and
+ *  re-judge latency from stored timings after a limit change (L-19). Both need a reason and are audited. */
+const MAINT: ActionDef[] = [
+  { id: 'rescore', icon: 'refresh-cw', confirm: true, needs: ['reason'] },
+  { id: 'rejudge_latency', icon: 'timer', confirm: true, needs: ['reason'] },
+];
+
 /** Lifecycle buttons that make sense in each state (server rules in hub/challenges.py). */
 export const ACTIONS: Record<string, ActionDef[]> = {
   draft: [{ id: 'open', icon: 'play' }],
   scheduled: [{ id: 'open', icon: 'play' }, { id: 'draft', icon: 'rotate-ccw' }],
-  open: [{ id: 'run_now', icon: 'zap' }, { id: 'skip_next', icon: 'skip-forward' }, { id: 'pause', icon: 'pause' }, { id: 'stop', icon: 'square', danger: true, confirm: true, needs: ['reason'] }],
-  paused: [{ id: 'resume', icon: 'play' }, { id: 'stop', icon: 'square', danger: true, confirm: true, needs: ['reason'] }],
+  open: [{ id: 'run_now', icon: 'zap' }, { id: 'skip_next', icon: 'skip-forward' }, { id: 'pause', icon: 'pause' }, { id: 'stop', icon: 'square', danger: true, confirm: true, needs: ['reason'] }, ...MAINT],
+  paused: [{ id: 'resume', icon: 'play' }, { id: 'stop', icon: 'square', danger: true, confirm: true, needs: ['reason'] }, ...MAINT],
   ending: [],
   final_running: [],
-  final_review: [{ id: 'finalize', icon: 'trophy', confirm: true }, { id: 'reopen', icon: 'rotate-ccw', confirm: true, needs: ['reason', 'end_at'] }],
+  final_review: [{ id: 'finalize', icon: 'trophy', confirm: true }, { id: 'reopen', icon: 'rotate-ccw', confirm: true, needs: ['reason', 'end_at'] }, ...MAINT],
   finalized: [{ id: 'reopen', icon: 'rotate-ccw', confirm: true, needs: ['reason', 'end_at'] }, { id: 'archive', icon: 'folder-open' }],
   archived: [],
 };

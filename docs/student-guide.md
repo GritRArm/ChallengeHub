@@ -38,13 +38,17 @@ Start from `student_kit/miner.py` — it already works with YOLO11 and YOLO26 ON
 
 - Every few minutes an **eval** scores every active model on the same random images.
 - **My evals** shows each eval: your score, rank, mAP, false alarms, speed, and every image with your boxes.
-  Green = hit, red = false alarm, orange = missed, dashed = the correct box.
+  Green = hit, red = false alarm, orange = missed, dashed = the correct box. On the **Board**, click one of
+  your cards to open that eval (and other students' cards too, if your teacher allows it).
 - Your **board score** is the average of your recent evals. You need a minimum number of evals to be ranked.
 - **Too slow** three times in a row excludes that model until you commit a faster one.
 - **Copying** another student's model does not help. The copy is placed under the original.
-- At the end, one **final eval** on hidden images decides the ranking. You see it after the teacher finalizes.
+- If you joined late, **My evals** tells you how many evals are left and how many more you need to be ranked.
+- At the end, one **final eval** on hidden images decides the ranking. After the teacher finalizes, **My evals**
+  shows a "Final eval" card with your score (the final images only if your teacher reveals them).
 
 ## 5. Groups (group challenges)
 
 The teacher makes groups, or you propose one (if allowed) and your teammates accept. Only the **leader** can
-commit. The leader links the group's Gogs **organization** with the same `.verify` code steps.
+commit. The leader links the group's Gogs **organization** with the same `.verify` code steps, and can set the
+group picture on **My group**.

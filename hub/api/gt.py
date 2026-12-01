@@ -19,7 +19,7 @@ from starlette.routing import Route
 
 from .. import audit, db
 from ..gt import contrib, store, yolo_io
-from ..webutil import ApiError, api, body, client_ip, fields, int_arg, not_found, ok, path_int
+from ..webutil import ApiError, api, body, client_ip, fields, int_arg, not_found, ok, path_int, require_upload_space
 
 ZIP_CAP = 2 << 30                      # D-31
 IMAGE_CAP = 40 << 20                   # D-02
@@ -35,7 +35,9 @@ def _cfg(request: Request):
 
 
 async def _spool(request: Request, limit: int) -> tuple[str, int, str]:
-    """Stream the body to data/tmp (never into memory), hashing as it goes. Cleans up on any failure (D-31)."""
+    """Stream the body to data/tmp (never into memory), hashing as it goes. Cleans up on any failure (D-31).
+    Refused with 507 `disk_low` when the disk is nearly full (O-35)."""
+    require_upload_space()
     cl = request.headers.get("content-length")
     if cl and cl.isdigit() and int(cl) > limit:
         raise ApiError("too_large", 413)

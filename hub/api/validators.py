@@ -119,7 +119,8 @@ def prelabel(request: Request):
     data = fields(body(request), ("image_ids",), ("image_ids",))
     ids = [int(i) for i in data["image_ids"]][:500]
     from .. import jobs
-    jid = jobs.enqueue("prelabel", f"prelabel:{ch['id']}:{abs(hash(tuple(ids)))}", {"challenge_id": ch["id"],
+    n_press = db.scalar("SELECT count(*) FROM jobs WHERE kind='prelabel'", (), 0)   # D-41: every press is a new job
+    jid = jobs.enqueue("prelabel", f"prelabel:{ch['id']}:{abs(hash(tuple(ids)))}:{n_press}", {"challenge_id": ch["id"],
                        "image_ids": ids}, lane="default", priority=60, max_attempts=1)
     return ok({"job_id": jid}, status=202)
 

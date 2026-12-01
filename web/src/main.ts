@@ -14,4 +14,5 @@ async function start() {
   initTips();
   mount(App, { target: document.getElementById('app')! });
 }
-void start();
+// O-32: static/boot.js found an old browser and already shows the "not supported" page
+if (!(window as unknown as { CHUB_UNSUPPORTED?: boolean }).CHUB_UNSUPPORTED) void start();

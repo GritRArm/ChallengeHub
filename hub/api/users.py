@@ -5,7 +5,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 from starlette.routing import Route
 
-from .. import db, security, users
+from .. import db, notify, security, users
 from ..webutil import ApiError, api, body, fields, not_found, ok, path_int, require_password
 
 
@@ -94,8 +94,21 @@ def remove(request: Request):
 @api(auth="teacher")
 def reset_avatar(request: Request):
     target = _user_or_404(request)
+    had = bool(target.get("avatar_blob"))
     users.set_avatar(request.state.user, target["id"], None)
+    if had:                                                           # P-15: the student is told
+        notify.notify(target["id"], "avatar_reset", {"by": request.state.user["nickname"]})
     return ok()
+
+
+@api(auth="teacher")
+def gogs_unlink(request: Request):
+    """G-05: the teacher frees a Gogs link (wrong or duplicate account) so the uid can be linked again."""
+    data = fields(body(request), ("password",))
+    require_password(request.state.user, data.get("password"))
+    target = _user_or_404(request)
+    users.unlink_gogs(request.state.user, target["id"])
+    return ok({"user": users.public(users.get(target["id"]), request.state.user)})
 
 
 @api(auth="teacher")
@@ -123,9 +136,10 @@ def class_toggle(request: Request):
     return ok()
 
 
-@api(auth="limited")
+@api(auth=None)
 def avatar_blob(request: Request):
-    """Avatars are public to signed-in users; served by hash with a fixed type (S-09)."""
+    """Avatars need no sign-in (the TV board has none); the 64-hex hash is the only address, it must belong to a
+    current user or group (removed users have none, P-27), and the type is fixed (S-09)."""
     digest = request.path_params["digest"]
     if not db.one("SELECT 1 FROM users WHERE avatar_blob=? UNION SELECT 1 FROM groups WHERE avatar_blob=?",
                   (digest, digest)):
@@ -137,7 +151,7 @@ def avatar_blob(request: Request):
     if not p.exists():
         raise not_found()
     return FileResponse(p, media_type="image/webp",
-                        headers={"Cache-Control": "private, max-age=31536000, immutable",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable",
                                  "X-Content-Type-Options": "nosniff"})
 
 
@@ -151,6 +165,7 @@ routes = [
     Route("/api/users/{uid:int}/role", set_role, methods=["POST"]),
     Route("/api/users/{uid:int}/remove", remove, methods=["POST"]),
     Route("/api/users/{uid:int}/avatar-reset", reset_avatar, methods=["POST"]),
+    Route("/api/users/{uid:int}/gogs-unlink", gogs_unlink, methods=["POST"]),
     Route("/api/classes", classes, methods=["GET", "POST"]),
     Route("/api/classes/{cid:int}", class_toggle, methods=["PATCH"]),
     Route("/api/blob/avatar/{digest}", avatar_blob, methods=["GET"]),

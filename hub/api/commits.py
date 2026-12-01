@@ -22,7 +22,7 @@ def repo(request: Request):
     u = request.state.user
     e = entrants.for_user(ch["id"], u["id"])
     if e is None:
-        raise ApiError("not_enrolled", 403)
+        raise commits.not_enrolled_error(ch)
     out = commits.repo_status(ch, e)
     out["daily_used"] = commits.daily_used(e, ch)
     out["daily_limit"] = challenges.settings_of(ch)["commits_per_day"]

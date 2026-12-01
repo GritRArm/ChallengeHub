@@ -148,6 +148,7 @@ export function makeDetail(e: Entrant, n: number, seed: number, card: Card, at: 
   }
   return {
     number: n, at, outcome: card.outcome, reason: card.reason, raw: card.raw, after: card.after, pillars: card.pillars ?? {}, rank_in_eval: rankInEval,
+    kind: 'live', entrant: null, last: null, images_shown: true,
     n_images: images.length, sha7: e.sha, classes,
     latency: { p50, p95, max: Math.round(p95 * 1.25), limit: 250, streak: card.latency === '1' ? 1 : card.latency === '2' ? 2 : card.latency === '3' ? 3 : 0, measured: images.length - 3, verdict: card.latency },
     logs: log, images,

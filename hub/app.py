@@ -141,8 +141,30 @@ def site_timezone(cfg: Config) -> str:
     return "UTC"
 
 
+SECRET_WORDS = ("token", "secret", "password", "passphrase")
+
+
+def _config_view(text: str) -> dict:
+    """config.toml as {"section.key": value} with secrets replaced by a marker (never logged, A-09)."""
+    import tomllib
+    flat: dict = {}
+    for sec, vals in tomllib.loads(text).items():
+        for k, v in (vals.items() if isinstance(vals, dict) else [("", vals)]):
+            name = f"{sec}.{k}" if k else sec
+            flat[name] = "(secret)" if any(w in k.lower() for w in SECRET_WORDS) and v else v
+    return flat
+
+
+def _config_diff(old: dict | None, new: dict) -> tuple[dict, dict]:
+    """(before, after) holding only the keys that differ."""
+    old = old or {}
+    keys = [k for k in sorted(set(old) | set(new)) if old.get(k) != new.get(k)]
+    return {k: old.get(k) for k in keys}, {k: new.get(k) for k in keys}
+
+
 def _log_start(cfg: Config) -> None:
-    """A-10: every start is audited. A-09: config.toml changed outside the site → audited (token never logged)."""
+    """A-10: every start is audited. A-09: config.toml changed outside the site → audited with the changed keys
+    (before/after; the bot token is redacted and never logged)."""
     import hashlib
     from . import audit
     try:
@@ -150,11 +172,22 @@ def _log_start(cfg: Config) -> None:
         lines = [l for l in text.splitlines() if not l.strip().startswith("bot_token")]
         h = hashlib.sha256("\n".join(lines).encode()).hexdigest()
         prev = db.one("SELECT value FROM meta WHERE key='config_hash'")
+        view = None
+        try:
+            view = _config_view(text)
+        except Exception:
+            log.warning("config.toml could not be read for the change log")
+        snap = db.one("SELECT value FROM meta WHERE key='config_view'")
         if prev is None:
             db.run("INSERT INTO meta(key, value) VALUES('config_hash', ?)", (h,))
         elif prev["value"] != h:
             db.run("UPDATE meta SET value=? WHERE key='config_hash'", (h,))
-            audit.log("config.changed_outside_site", object_kind="config", object_id="config.toml")
+            before, after = _config_diff(db.loads(snap["value"]) if snap else None, view or {})
+            audit.log("config.changed_outside_site", object_kind="config", object_id="config.toml",
+                      before=before or None, after=after or None)
+        if view is not None:
+            db.run("INSERT INTO meta(key, value) VALUES('config_view', ?) ON CONFLICT(key) DO UPDATE SET "
+                   "value=excluded.value", (db.dumps(view),))
         audit.log("system.start", object_kind="system", object_id=VERSION)
     except Exception:
         log.exception("start log")
@@ -175,6 +208,22 @@ def create_app(cfg: Config, *, start_background: bool = True) -> Starlette:
         if cfg.demo:
             from .demo import sim
             sim.install()                                        # DEMO ONLY: simulated sandbox + Gogs
+        from . import machine
+        alive = None
+        try:
+            alive = machine.check_engine()                       # O-18: the hub starts even if the engine is down
+            if alive is False:
+                log.warning("The container engine does not answer: 'Sandbox down' until it is back.")
+        except Exception:
+            log.exception("engine check at start")
+        if start_background and alive:
+            try:                                                 # O-36 / L-30: orphan containers of a crashed hub (own label only)
+                from .sandbox.engine import Engine
+                eng = app_state.engine()
+                if isinstance(eng, Engine) and (n := eng.prune_leftovers()):
+                    log.warning("Removed %d orphan sandbox container(s) left by an earlier run.", n)
+            except Exception:
+                log.exception("orphan container cleanup")
         st.setup_lock = threading.Lock()
         st.site_tz = site_timezone(cfg)
         st.stop = threading.Event()

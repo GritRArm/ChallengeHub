@@ -47,16 +47,18 @@ def build(dest: Path) -> Path:
                 assert a in s, f"shell changed: cannot find {a!r} in {rel}"
                 s = s.replace(a, b, 1)
             p.write_text(s)
-    env = {**os.environ, "PATH": f"{NODE_BIN}:{os.environ['PATH']}"}
-    r = subprocess.run([str(web / "node_modules/.bin/vite"), "build"], cwd=web, env=env, capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     static = dest / "static"
-    for item in (ROOT / "static").iterdir():                 # everything the page loads at runtime (boot.js too)
-        if item.name in ("app", "index.html") or (static / item.name).exists():
-            continue
+    static.mkdir(parents=True, exist_ok=True)
+    for item in (ROOT / "static").iterdir():                 # everything the page loads at runtime (boot.js too);
+        if item.name in ("app", "index.html") or (static / item.name).exists():   # before the build: the bundle
+            continue                                          # embeds texts/en.json as its fallback (O-51)
         if item.is_dir():
             shutil.copytree(item, static / item.name)
         else:
             shutil.copy2(item, static / item.name)
+    from hub import VERSION
+    env = {**os.environ, "PATH": f"{NODE_BIN}:{os.environ['PATH']}", "CHUB_VERSION": VERSION}
+    r = subprocess.run([str(web / "node_modules/.bin/vite"), "build"], cwd=web, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     (dest / "build.log").write_text(r.stdout)
     return static

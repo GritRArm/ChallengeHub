@@ -177,7 +177,7 @@ def test_control_panel_save_bar_and_diff(browser, base):
     page.wait_for_selector(".diff li")
     page.click("text=Apply")
     page.wait_for_selector("textarea")
-    assert "interval" in page.input_value("textarea").lower()
+    assert "interval" in page.input_value("[role=dialog] textarea").lower()      # the composer, not the About fields
     assert errors == []
     ctx.close()
 

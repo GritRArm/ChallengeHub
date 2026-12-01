@@ -24,7 +24,7 @@
   import { prefs, loadThemes } from './lib/prefs.svelte';
   import { toasts, dismiss } from './lib/toast.svelte';
   import { startClock } from './lib/clock.svelte';
-  import { t } from './lib/i18n.svelte';
+  import { t, textsProblem } from './lib/i18n.svelte';
   import { isMock } from './lib/api';
   import MockBar from './shell/MockBar.svelte';
 
@@ -44,6 +44,7 @@
     eval: () => import('./views/EvalDetail.svelte'),
     tv: () => import('./views/Tv.svelte'),
     challenges: () => import('./views/student/Challenges.svelte'),
+    newchallenge: () => import('./views/teacher/NewChallenge.svelte'),
     challenge: () => import('./views/student/ChallengePage.svelte'),
     model: () => import('./views/student/Model.svelte'),
     check: () => import('./views/student/PreflightResult.svelte'),
@@ -68,7 +69,14 @@
     lazyKey = key; Lazy = null;
     load().then((m) => { if (lazyKey === key) Lazy = m.default; });
   });
-  const lazyProps = $derived({ slug: r.slug, n: r.n });
+  /** Screens the viewer may not open show "page not found" (the server refuses them anyway): the control panel is
+   *  teacher-only, and a challenge that is not in the viewer's list (a draft, for students) does not exist for them. */
+  const SLUG_PAGES = new Set(['board', 'evals', 'eval', 'control', 'challenge', 'model', 'check', 'kit', 'group']);
+  const blocked = $derived(
+    ((r.name === 'control' || r.name === 'newchallenge') && session.me?.role !== 'teacher') ||
+    (!isMock && !!r.slug && (SLUG_PAGES.has(r.name) || !!r.ext) && session.ready && !session.challenges.some((c) => c.slug === r.slug)),
+  );
+  const lazyProps = $derived(r.name === 'eval' ? { slug: r.slug, n: r.n, kind: r.kind ?? 'live', entrant: Number(r.query.get('entrant')) || undefined } : { slug: r.slug, n: r.n });
 
   // keep the address bar in step with who is signed in
   $effect(() => { void ph; void r.path; if (session.ready) gate(); });
@@ -105,17 +113,18 @@
   {#if Lazy && AUTH_PAGES.has(viewKey)}<Lazy />{:else}<div class="boot"><Skeleton w="100%" h="360px" r="16px" /></div>{/if}
 {:else}
   <a class="skip" href="#main">{t('app.skip')}</a>
+  {#if textsProblem.files.length}<div class="txtbanner" role="alert">{t('app.texts_broken', { files: textsProblem.files.join(', ') })}</div>{/if}
   <Header />
   <div class="body" class:chat={ui.chatOpen && !ui.phone} style:--chat-w="{ui.chatW}px">
     <main id="main" tabindex="-1">
-      {#if r.ext}{#key r.path}<ExtHost ext={r.ext} />{/key}
+      {#if blocked}<Soon kind="notfound" />
+      {:else if r.ext}{#key r.path}<ExtHost ext={r.ext} />{/key}
       {:else if r.name === 'home'}<Home />
       {:else if r.name === 'board'}{#key r.slug}<Board slug={r.slug} />{/key}
       {:else if r.name === 'evals'}{#key r.slug}<Evals slug={r.slug} />{/key}
       {:else if r.name === 'appearance'}<Appearance />
-      {:else if (r.name === 'data' || r.name === 'groups' || r.name === 'admin')}<Soon kind={r.name} />
       {:else if r.name === 'notfound'}<Soon kind="notfound" />
-      {:else if Lazy}{#key `${viewKey}|${r.slug}|${r.n}|${r.query.get('job')}`}<Lazy {...lazyProps} />{/key}
+      {:else if Lazy}{#key `${viewKey}|${r.slug}|${r.n}|${r.kind ?? ''}|${r.query.get('entrant') ?? ''}|${r.query.get('job')}`}<Lazy {...lazyProps} />{/key}
       {:else}<div class="page"><Skeleton w="260px" h="1.6rem" /><Skeleton w="100%" h="300px" r="16px" /></div>{/if}
     </main>
 
@@ -147,6 +156,8 @@
 </div>
 
 <style>
+  .txtbanner { position: sticky; top: 0; z-index: 60; padding: 8px 16px; font-size: 0.88rem; text-align: center;
+    background: var(--wait-bg); color: var(--wait); border-bottom: 1px solid color-mix(in srgb, var(--wait) 40%, transparent); }
   .boot { padding: 40px var(--gutter); max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
   .skip { position: fixed; left: 8px; top: -60px; z-index: 300; background: var(--accent-3); color: var(--accent-ink); padding: 8px 14px; border-radius: var(--radius-md); } .skip:focus { top: 8px; }
   .body { display: flex; align-items: flex-start; min-height: calc(100dvh - var(--header-h)); }

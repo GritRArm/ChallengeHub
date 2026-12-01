@@ -53,6 +53,9 @@ def _member_ok(cid: int, uid: int) -> dict:
         raise ApiError("member_not_active", 409, user_id=uid)
     if u["role"] != "student":
         raise ApiError("validators_cannot_join", 409, user_id=uid)               # GR-26
+    from . import entrants
+    if entrants.was_validator_here(dict(u), challenges.get(cid)):
+        raise ApiError("was_validator_here", 403, user_id=uid)                   # P-25
     if db.one("SELECT 1 FROM group_members WHERE challenge_id=? AND user_id=? AND state IN ('active','invited')",
               (cid, uid)):
         raise ApiError("already_in_group", 409, user_id=uid)                     # GR-02

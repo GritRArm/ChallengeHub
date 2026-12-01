@@ -60,12 +60,21 @@
   const progress = $derived(ch?.current_eval ? ch.current_eval.done / Math.max(1, ch.current_eval.total) : 0);
   const stateTone = $derived(ch?.state === 'open' ? 'ok' : ch?.state === 'paused' ? 'wait' : 'grey');
   const upd = $derived(fmtClock(store.lastAt));
+  // O-53: screen readers hear the board change after each eval (the visual list updates silently)
+  const liveText = $derived.by(() => {
+    if (!b || !ch) return '';
+    const mine = b.rows.find((r) => r.mine);
+    const lead = b.rows.find((r) => r.rank === 1);
+    return mine ? t('board.live_mine', { n: ch.evals_total, rank: mine.rank ?? '–' })
+      : t('board.live', { n: ch.evals_total, name: lead?.entrant.name ?? '–' });
+  });
   void clock;
   async function refresh() { spinning = true; await store.refresh(); setTimeout(() => (spinning = false), 500); }
   const nRanked = $derived(b?.rows.filter((r) => r.rank != null).length ?? 0);
 </script>
 
 <div class="page board">
+  <div class="sr-only" aria-live="polite" role="status">{liveText}</div>
   <div class="page-head">
     <div class="col" style="gap:2px;min-width:0">
       <h1 class="ellipsis">{ch?.title ?? ''}{#if !ch}<Skeleton w="240px" h="1.5rem" />{/if}</h1>
@@ -102,7 +111,8 @@
 
     {#if b?.final?.hidden}<div class="final-note"><Icon name="lock" size={14} />{t('board.final.hidden')}</div>{/if}
     {#if tab === 'final' && b?.final}
-      <BoardFinal final={b.final} rows={b.rows} me={b.me} />
+      <BoardFinal final={b.final} rows={b.rows} me={b.me} {slug} staff={session.me?.role === 'teacher' || session.me?.role === 'validator'}
+        review={session.me?.role === 'teacher' && ch?.state === 'final_review'} onchange={() => store.refresh()} />
     {:else if tab === 'board'}
       <div class="colhead">
         <span class="h-rank">#</span><span class="h-who">{t('board.entrant')}</span>
@@ -124,7 +134,7 @@
               {#if it.k === 'divider'}
                 <div class="divider"><span>{t('board.not_ranked', { n: ch!.min_evals })}</span></div>
               {:else}
-                <BoardRow row={it.row!} columns={b.columns} labels={ch!.pillar_labels} minEvals={ch!.min_evals} me={it.row!.entrant.id === b.me} {group} fresh={store.fresh} tie={it.tie} />
+                <BoardRow row={it.row!} columns={b.columns} labels={ch!.pillar_labels} minEvals={ch!.min_evals} me={it.row!.entrant.id === b.me} {group} fresh={store.fresh} tie={it.tie} {slug} />
               {/if}
             </div>
           {/each}

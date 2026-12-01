@@ -24,10 +24,10 @@
     const all = [
       { id: 'home', href: '/', icon: 'house', roles: ['teacher', 'validator', 'student'], on: ['home'] },
       { id: 'board', href: `/c/${slug}/board`, icon: 'trophy', roles: ['teacher', 'validator', 'student'], on: ['board'] },
-      { id: 'evals', href: `/c/${slug}/evals`, icon: 'list-checks', roles: ['teacher', 'validator', 'student'], on: ['evals', 'eval'] },
+      { id: 'evals', href: `/c/${slug}/evals`, icon: 'list-checks', roles: ['student'], on: ['evals', 'eval'] },
       { id: 'model', href: `/c/${slug}/model`, icon: 'git-commit-horizontal', roles: ['student'], on: ['model', 'check', 'kit'] },
       ...(current?.mode === 'group' ? [{ id: 'group', href: `/c/${slug}/group`, icon: 'users', roles: ['student'], on: ['group'] }] : []),
-      { id: 'data', href: `/c/${slug}/data`, icon: 'database', roles: ['teacher', 'validator'], on: ['data'] },
+      { id: 'data', href: role === 'teacher' ? `/c/${slug}/data` : `/c/${slug}/validate`, icon: 'database', roles: ['teacher', 'validator'], on: ['data'] },
       { id: 'groups', href: `/c/${slug}/groups`, icon: 'users', roles: ['teacher'], on: ['groups'] },
       { id: 'admin', href: `/c/${slug}/control`, icon: 'settings', roles: ['teacher'], on: ['control', 'admin'] },
     ];
@@ -70,6 +70,7 @@
           <span class="chip {stateTone(c.state)}">{t(`state.${c.state}`)}</span>
         </button>
       {/each}
+      {#if role === 'teacher'}<a class="mi" href="/challenges/new" use:link onclick={close}><Icon name="plus" size={15} /><span>{t('newch.title')}</span></a>{/if}
       <a class="mi all" href="/challenges" use:link onclick={close}><Icon name="list-checks" size={16} />{t('nav.all_challenges')}</a>
     {/snippet}
   </Popover>

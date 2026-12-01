@@ -26,29 +26,53 @@ export const themes = $state<{ list: ThemeMeta[]; loaded: boolean }>({ list: [],
 
 const loadedCss = new Set<string>([root.getAttribute('data-theme') || 'midnight']);
 
-function cssLink(id: string): Promise<void> {
-  if (loadedCss.has(id)) return Promise.resolve();
+/* O-52: a theme only counts if static/themes/index.json lists it AND its theme.css loads; anything else
+   (a deleted folder, a typo, an old name saved on the account) falls back to the site default, then midnight. */
+const badCss = new Set<string>();
+const bootBad = () => (window as unknown as { CHUB_BAD_THEME?: string }).CHUB_BAD_THEME;
+let idsP: Promise<string[]> | null = null;
+function themeIds(): Promise<string[]> {
+  return (idsP ??= fetch('/static/themes/index.json').then((r) => r.json())
+    .then((j) => (Array.isArray(j?.themes) ? (j.themes as string[]) : [])).catch(() => []));
+}
+
+function cssLink(id: string): Promise<boolean> {
+  if (badCss.has(id) || bootBad() === id) return Promise.resolve(false);
+  if (loadedCss.has(id)) return Promise.resolve(true);
   return new Promise((res) => {
     const l = document.createElement('link');
     l.rel = 'stylesheet';
     l.setAttribute('data-theme-css', id);
     l.href = `/static/themes/${id}/theme.css`;
-    l.onload = () => res();
-    l.onerror = () => res();
+    l.onload = () => res(true);
+    l.onerror = () => { badCss.add(id); loadedCss.delete(id); l.remove(); res(false); };
     document.head.appendChild(l);
     loadedCss.add(id);
   });
 }
 
+/** The theme to use: `want` if it really exists, else the site default, else midnight. */
+async function usableTheme(want: string, fallback: string): Promise<string> {
+  const ids = await themeIds();
+  for (const id of [want, fallback, 'midnight']) {
+    if (!id || (ids.length && !ids.includes(id))) continue;
+    if (await cssLink(id)) return id;
+  }
+  return 'midnight';
+}
+
 export async function loadThemes(): Promise<void> {
   if (themes.loaded) return;
-  const idx = await (await fetch('/static/themes/index.json')).json();
-  const metas = await Promise.all(
-    idx.themes.map(async (id: string) => (await fetch(`/static/themes/${id}/theme.json`)).json() as Promise<ThemeMeta>),
-  );
-  themes.list = metas;
+  const ids = await themeIds();
+  // one broken theme folder must not empty the gallery: keep the ones that load
+  const metas = (await Promise.allSettled(ids.map(async (id) => {
+    const r = await fetch(`/static/themes/${id}/theme.json`);
+    if (!r.ok) throw new Error(id);
+    return (await r.json()) as ThemeMeta;
+  }))).flatMap((x) => (x.status === 'fulfilled' ? [x.value] : []));
+  const ok = await Promise.all(metas.map((m) => cssLink(m.id)));
+  themes.list = metas.filter((_, i) => ok[i]);
   themes.loaded = true;
-  await Promise.all(metas.map((m) => cssLink(m.id)));
 }
 
 export function applyAttrs() {
@@ -65,7 +89,7 @@ export function applyAttrs() {
 
 export async function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   if (key === 'theme') {
-    await cssLink(value as string);
+    if (!(await cssLink(value as string))) return;                       // a broken theme is never applied
     prefs.accent = '';
   }
   prefs[key] = value;
@@ -85,8 +109,8 @@ function persist() {
 /** After sign-in: the account's saved options win over the browser cache (they follow the user to any lab PC). */
 export async function applyServerPrefs(p: Record<string, unknown>, defaultTheme: string): Promise<void> {
   const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
-  const theme = str(p.theme) ? themeId(str(p.theme)) : prefs.theme || defaultTheme;
-  await cssLink(theme);
+  const want = str(p.theme) ? themeId(str(p.theme)) : prefs.theme || defaultTheme;
+  const theme = await usableTheme(want, defaultTheme);
   prefs.theme = theme;
   prefs.accent = str(p.accent);
   prefs.density = (str(p.density, prefs.density) as Prefs['density']);

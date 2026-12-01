@@ -275,8 +275,11 @@ class Demo:
         fruit = self.challenge("fruit-2026", "Fruit Detect 2026", {
             "interval_min": 10, "n_images": 24, "window_k": 20, "min_evals": 8, "latency_ms": 200.0,
             "commits_per_day": 6, "theta": 40.0}, visibility="public", end_in_h=48,
-            spec="Detect **apple**, **banana**, **orange** on table photos.\n\nClass ids: 0 apple, 1 banana, 2 orange.\n"
-                 "Label rule: a fruit counts if at least half of it is visible.")
+            spec=("## Task\nDetect **apples**, **bananas** and **oranges** in photos of tables, bowls and market stalls.\n\n"
+                 "## Classes (model output ids)\n- 0 apple\n- 1 banana (a whole bunch counts as one box)\n- 2 orange\n\n"
+                 "## Labeling rules\n- one tight box around the visible part of each fruit\n"
+                 "- skip fruit in pictures, on packaging or cut in pieces\n- partly hidden fruit counts if at least a quarter shows\n\n"
+                 "## Scoring\nSN44 style: 0.6 × mAP50 + 0.4 × FP score, then minus θ = 40. Speed limit 200 ms per image (p95).\n"))
         self.pools(fruit, 8, 72, 36)
         self.gt_extra()
         challenges.open_now(self.teacher, fruit["id"])
@@ -315,7 +318,10 @@ class Demo:
         # ---------------- starter-round: group mode, will be finalized
         starter = self.challenge("starter-round", "Starter Round (groups)", {
             "interval_min": 15, "n_images": 12, "window_k": 8, "min_evals": 4, "group_min": 2, "group_max": 4,
-            "final_formula": "blend", "blend_alpha": 0.5}, mode="group", end_in_h=3)
+            "final_formula": "blend", "blend_alpha": 0.5}, mode="group", end_in_h=3,
+            spec="## Warm-up round for teams\nSame fruit as Fruit Detect: 0 apple, 1 banana, 2 orange.\n\n"
+                 "Teams of 2–4. **Only the leader commits** — everyone can check the repo and see the evals.\n"
+                 "Your grade = team score (half window, half final) + the teacher's per-member adjustment.\n")
         self.pools(starter, 4, 30, 14)
         teams = [("Apples", ["Aiko", "Omar", "Leo"]), ("Bananas", ["Lucas", "Elena", "Mia"]),
                  ("Kiwis", ["Minsu", "Sofia", "Ivan"]), ("Mangos", ["Priya", "Noah", "Kenji"])]
@@ -338,7 +344,9 @@ class Demo:
         # ---------------- night-league: paused, eval hours
         night = self.challenge("night-league", "Night League", {
             "interval_min": 20, "n_images": 16, "window_k": 10, "min_evals": 3,
-            "eval_hours": {"enabled": True, "days": [0, 1, 2, 3, 4], "start": "08:00", "end": "18:00"}}, end_in_h=72)
+            "eval_hours": {"enabled": True, "days": [0, 1, 2, 3, 4], "start": "08:00", "end": "18:00"}}, end_in_h=72,
+            spec="## Night League\nEvals run on school days from 08:00 to 18:00 only, so you can train at home in the "
+                 "evening and see the scores the next morning.\n\nClasses: 0 apple, 1 banana, 2 orange.\n")
         self.pools(night, 4, 24, 8)
         # ---------------- spring-2027: draft (not ready)
         self.challenge("spring-2027", "Spring 2027 (draft)", {"n_images": 40}, end_in_h=24 * 120)
@@ -354,7 +362,10 @@ class Demo:
         # group-mode challenge that stays open
         team = self.challenge("team-vision", "Team Vision Cup", {
             "interval_min": 15, "n_images": 16, "window_k": 12, "min_evals": 4, "group_min": 2, "group_max": 4,
-            "group_proposals": True}, mode="group", visibility="private", end_in_h=30)
+            "group_proposals": True}, mode="group", visibility="private", end_in_h=30,
+            spec="## Team Vision Cup\nPrivate round: no tie-break, repos may stay private (add **challenge-bot** "
+                 "as a Read collaborator).\n\nPropose your own team (2–4) in **My group**; the teacher approves it. "
+                 "The leader links the team's Gogs organization and commits.\n\nClasses: 0 apple, 1 banana, 2 orange.\n")
         self.pools(team, 4, 36, 16)
         tv_teams = [("Owls", ["Chloe", "Hugo", "Nora"]), ("Foxes", ["Felix", "Lina", "Ben"]),
                     ("Hawks", ["Yuna", "Max", "Zoe"]), ("Otters", ["Ravi", "Amara"])]
@@ -438,13 +449,29 @@ class Demo:
         self.log("timeline done")
 
 
-def build(cfg, log=print, fixed_passwords: bool = False) -> dict:
+def choose_passwords(fixed: bool, keep: tuple[str, str] | None) -> tuple[str, str]:
+    """(teacher, everyone else): kept from the previous build, the fixed test ones, or new random ones (the demo
+    may be reachable from other computers, so never a well-known password by default)."""
+    if keep:
+        return keep
+    if fixed:
+        return "Teacher-Demo-2026", "Demo-Pass-2026"
+    return "Teach-" + secrets.token_hex(4), "Demo-" + secrets.token_hex(4)
+
+
+def read_kept_passwords(accounts_text: str) -> tuple[str, str] | None:
+    """The passwords written in an old DEMO-ACCOUNTS.txt, so `demo --rebuild` keeps people's sign-ins working."""
+    import re
+    mt = re.search(r"msrivera / (\S+)", accounts_text)
+    ma = re.search(r"Validators:.*?/ (\S+)", accounts_text)
+    return (mt.group(1), ma.group(1)) if mt and ma else None
+
+
+def build(cfg, log=print, fixed_passwords: bool = False, passwords: tuple[str, str] | None = None) -> dict:
     """Create a fresh demo in cfg.data_dir (which must be empty of a database).
     Passwords are random per build (the demo may be reachable from other computers) unless fixed_passwords."""
     global PASSWORD_TEACHER, PASSWORD_ALL
-    if not fixed_passwords:
-        PASSWORD_TEACHER = "Teach-" + secrets.token_hex(4)
-        PASSWORD_ALL = "Demo-" + secrets.token_hex(4)
+    PASSWORD_TEACHER, PASSWORD_ALL = choose_passwords(fixed_passwords, passwords)
     if cfg.db_path.exists():
         raise SystemExit(f"{cfg.db_path} already exists — use a new --data folder or --rebuild")
     real_now = clock.ts()
@@ -464,7 +491,6 @@ def build(cfg, log=print, fixed_passwords: bool = False) -> dict:
         board.build(ch["id"])
     token = None
     fr = challenges.by_slug("fruit-2026")
-    import secrets
     token = secrets.token_urlsafe(24)
     db.run("UPDATE challenges SET tv_token_hash=? WHERE id=?", (hashlib.sha256(token.encode()).hexdigest(), fr["id"]))
     info = {"teacher": ("msrivera", PASSWORD_TEACHER), "password_all": PASSWORD_ALL,
@@ -479,12 +505,13 @@ def build(cfg, log=print, fixed_passwords: bool = False) -> dict:
 
 
 def guide(info: dict) -> str:
+    tpw, apw = info["teacher"][1], info["password_all"]
     return f"""CHALLENGE HUB DEMO — accounts and what to look at
 ===============================================
-Teacher:      msrivera / {PASSWORD_TEACHER}      (second teacher: mrlopez, same password)
-Validators:   hana, david, sara / {PASSWORD_ALL}
+Teacher:      msrivera / {tpw}      (second teacher: mrlopez, same password)
+Validators:   hana, david, sara / {apw}
 Students:     aiko, lucas, minsu, priya, omar, sofia, noah, elena, kenji, amara, leo, mia, ivan, zoe, ravi,
-              tom, yuna, max, chloe, hugo, nora, felix, lina, ben / {PASSWORD_ALL}
+              tom, yuna, max, chloe, hugo, nora, felix, lina, ben / {apw}
 Waiting:      jonas, ayla, pedro (sign-ups to approve; jonas already verified Gogs), xx_gamer (rejected)
 TV board:     {info['tv']}
 

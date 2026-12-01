@@ -17,11 +17,12 @@ from __future__ import annotations
 import logging
 import threading
 
-from . import audit, challenges, clock, db, evals, jobs
+from . import app_state, audit, challenges, clock, db, disk, evals, jobs, machine
 from .schedule import anchor_for, in_hours, latest_due_slot, next_slot, tz
 
 log = logging.getLogger("chub.scheduler")
 TICK_S = 2.0
+ENGINE_PING_S = 30.0
 COMMIT_GRACE_S = 120
 FINAL_RETRIES = 2
 
@@ -104,6 +105,10 @@ def run_now(actor: dict, ch: dict) -> dict:
         raise ApiError("challenge_not_open", 409)
     if _running_eval(ch["id"]):
         raise ApiError("eval_running", 409)
+    if not db.get_setting("sandbox_ok", False):
+        raise ApiError("sandbox_not_ready", 409)                     # O-18
+    if disk.level() != "ok":
+        raise ApiError("disk_low", 507)                              # O-35
     ev = evals.create_eval(ch, "live", slot_utc=None, created_by=f"teacher:{actor['id']}")
     if ev is None:
         raise ApiError("eval_skipped", 409)
@@ -120,6 +125,10 @@ def tick() -> None:
             _tick_one(ch, now)
         except Exception:
             log.exception("scheduler tick for challenge %s", ch["id"])
+    try:
+        machine.recalibrate_if_due(app_state.cfg())                  # O-56
+    except Exception:
+        log.exception("recalibration check")
 
 
 def _tick_one(ch: dict, now: float) -> None:
@@ -167,6 +176,10 @@ def _maybe_live_eval(ch: dict, now: float) -> None:
     reason = None
     if db.get_setting("needs_calibration", False):
         reason = "calibration"                                       # O-42 / T-11: new machine, calibrate first
+    elif not db.get_setting("sandbox_ok", False):
+        reason = "sandbox_down"                                      # O-18: engine down / selftest failed: skip, never zeros
+    elif disk.level() != "ok":
+        reason = "disk_low"                                          # O-35: < 5 GB free
     elif not in_hours(slot, s["eval_hours"], site_zone()):
         reason = "outside_hours"
     elif db.get_setting(_skip_flag_key(ch["id"]), False):
@@ -284,9 +297,13 @@ class Scheduler:
 
     def _loop(self) -> None:
         last_wall, last_mono = clock.ts(), clock.monotonic()
+        last_ping = last_mono
         while not self.stop.wait(TICK_S):
             try:
                 wall, mono = clock.ts(), clock.monotonic()
+                if mono - last_ping >= ENGINE_PING_S:                # O-18: notice the engine going down / coming back
+                    last_ping = mono
+                    machine.check_engine()
                 check_clock_jump(last_wall, last_mono, wall, mono)
                 last_wall, last_mono = wall, mono
                 tick()

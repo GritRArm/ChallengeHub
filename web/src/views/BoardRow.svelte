@@ -11,11 +11,15 @@
   import EvalCard from '../lib/components/EvalCard.svelte';
   import { t } from '../lib/i18n.svelte';
   import { syncScroll, type SyncGroup } from '../lib/scrollsync';
+  import { link } from '../lib/router.svelte';
   import type { BoardRow, BoardColumn } from '../lib/api/types';
   import { f2 } from '../lib/format';
 
-  let { row, columns, labels, minEvals, me = false, group, fresh = 0, tie = false, tv = false, limit = 0 }:
-    { row: BoardRow; columns: BoardColumn[]; labels: string[]; minEvals: number; me?: boolean; group?: SyncGroup; fresh?: number; tie?: boolean; tv?: boolean; limit?: number } = $props();
+  let { row, columns, labels, minEvals, me = false, group, fresh = 0, tie = false, tv = false, limit = 0, slug = '' }:
+    { row: BoardRow; columns: BoardColumn[]; labels: string[]; minEvals: number; me?: boolean; group?: SyncGroup; fresh?: number; tie?: boolean; tv?: boolean; limit?: number; slug?: string } = $props();
+  /** Cards open the eval page when the server allows it (own row, staff, or "students may open others' cards"). */
+  const openable = $derived(!tv && !!slug && !!row.can_open);
+  const href = (n: number) => `/c/${slug}/evals/${n}${row.mine ? '' : `?entrant=${row.entrant.id}`}`;
 
   const e = $derived(row.entrant);
   const cols = $derived([...columns].sort((a, b) => b.number - a.number).slice(0, limit || 40));
@@ -54,7 +58,11 @@
 
   <div class="strip noscrollbar" use:syncScroll={group!} aria-label={t('board.evals')}>
     {#each cols as c (c.number)}
-      <div class="cell"><EvalCard card={row.cards[c.number]} n={c.number} {labels} fresh={fresh === c.number} big={tv} /></div>
+      {#if openable && row.cards[c.number] && row.cards[c.number].outcome !== 'empty'}
+        <a class="cell go" href={href(c.number)} use:link aria-label={t('board.open_eval', { n: c.number })}><EvalCard card={row.cards[c.number]} n={c.number} {labels} fresh={fresh === c.number} big={tv} /></a>
+      {:else}
+        <div class="cell"><EvalCard card={row.cards[c.number]} n={c.number} {labels} fresh={fresh === c.number} big={tv} /></div>
+      {/if}
     {/each}
   </div>
 </div>
@@ -77,6 +85,8 @@
   .approx { font-style: normal; color: var(--wait); margin-right: 3px; cursor: help; }
   .strip { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; padding: 4px 2px; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
   .cell { flex: none; }
+  a.cell { color: inherit; text-decoration: none; border-radius: var(--radius-md); }
+  a.cell:hover :global(> *) { filter: brightness(1.12); } a.cell:focus-visible { outline: 2px solid var(--accent-3); outline-offset: 2px; }
   .tv { grid-template-columns: 56px 300px 180px minmax(0, 1fr); padding: 14px 24px 14px 12px; column-gap: 24px; }
   .tv .rank { font-size: 2.2rem; } .tv .repo { font-size: 1.35rem; } .tv .l2 { font-size: 1.05rem; } .tv .score { font-size: 1.7rem; } .tv .off { font-size: 2rem; } .tv .prov { font-size: 1.3rem; }
   .tv .strip { overflow: hidden; --cw: 9.8rem; --ch: 6.6rem; -webkit-mask-image: none; mask-image: none; }

@@ -17,6 +17,9 @@
   let f = $state({ base_url: '', aliases: '', bot_user: '', token: '' });
   let ask = $state(false);
   let result = $state<any>(null);
+  // G-31: after a Gogs reinstall all numeric ids change — look every linked name up again (teacher's decision)
+  let relinkAsk = $state(false);
+  let relinked = $state<any>(null);
   async function load() {
     cur = await tapi.get('/api/admin/gogs');
     f = { base_url: cur.base_url ?? '', aliases: (cur.aliases ?? []).join('\n'), bot_user: cur.bot_user ?? '', token: '' };
@@ -53,7 +56,20 @@
       {/if}
     {/if}
   </section>
+
+  <section class="t-card glass">
+    <header><span class="t-ico"><Icon name="refresh-cw" size={16} /></span><h2>{tt('gogs.relink_title')}</h2></header>
+    <p class="t-note">{tt('gogs.relink_text')}</p>
+    <div class="t-bar"><button class="btn" onclick={() => (relinkAsk = true)}><Icon name="refresh-cw" size={15} />{tt('gogs.relink')}</button></div>
+    {#if relinked}
+      <p class="t-info" role="status"><Icon name="circle-check" size={14} /> {tt('gogs.relink_done', { users: relinked.users.ok, groups: relinked.groups.ok, repos: relinked.repos.ok })}</p>
+      {#each ['users', 'groups', 'repos'] as k (k)}
+        {#if relinked[k].missing.length}<p class="t-warn"><Icon name="triangle-exclamation-point" size={14} /> {tt(`gogs.relink_missing_${k}`, { names: relinked[k].missing.join(', ') })}</p>{/if}
+      {/each}
+    {/if}
+  </section>
 </div>
+{#if relinkAsk}<Confirm title={tt('gogs.relink')} text={tt('gogs.relink_confirm')} password run={async (v) => { relinked = await tapi.post('/api/admin/gogs/relink-all', { password: v.password }); }} onclose={() => (relinkAsk = false)} />{/if}
 {#if ask}<Confirm title={tt('gogs.save')} text={tt('gogs.confirm')} password run={async (v) => { await save(v.password); }} onclose={() => (ask = false)} />{/if}
 
 <style> .fm { display: flex; flex-direction: column; gap: 12px; max-width: 560px; } textarea.input { resize: vertical; } </style>

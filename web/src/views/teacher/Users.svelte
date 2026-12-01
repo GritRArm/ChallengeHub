@@ -1,7 +1,7 @@
 <!--
   Users.svelte
-  Shows: People: pending sign-ups first (approve with a role, reject with a reason, Gogs verified tick, possible-duplicate chip), then everyone with disable/enable, reset password (temporary password shown once), change role, remove, avatar reset.
-  API data: GET /api/users?status=&q=, GET /api/classes, POST /api/users/<id>/approve|reject|disable|enable|reset-password|role|remove|avatar-reset.
+  Shows: People: pending sign-ups first (approve with a role, reject with a reason, Gogs verified tick, possible-duplicate chip), then everyone with disable/enable, reset password (temporary password shown once), change role, remove, avatar reset, unlink Gogs (own password again; the row then shows "Gogs unlinked").
+  API data: GET /api/users?status=&q=, GET /api/classes, POST /api/users/<id>/approve|reject|disable|enable|reset-password|role|remove|avatar-reset, POST /api/users/<id>/gogs-unlink {password}.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -79,6 +79,7 @@
           <div class="who">
             <div class="n"><b>{u.nickname}</b>
               {#if u.gogs_state === 'verified'}<span class="chip ok" data-tip={tt('users.gogs_ok', { u: u.gogs_user ?? '' })}><Icon name="badge-check" size={12} />{tt('users.gogs')}</span>
+              {:else if u.gogs_state === 'unlinked'}<span class="chip grey" data-testid="gogs-unlinked">{tt('users.gogs_unlinked')}</span>
               {:else}<span class="chip grey">{tt('users.gogs_no')}</span>{/if}
               {#if u.possible_duplicate}<span class="chip wait" data-tip={tt('users.dup_hint')}><Icon name="copy" size={12} />{tt('users.dup')}</span>{/if}
               <span class="chip {tone(u.status)}">{tt(`users.s.${u.status}`)}</span>
@@ -104,6 +105,7 @@
                 {#snippet children(close)}
                   <button class="mi" onclick={() => { close(); ask = { kind: 'reset', u }; }}><Icon name="key-round" size={14} />{tt('users.reset')}</button>
                   <button class="mi" onclick={() => { close(); ask = { kind: 'role', u, role: u.role === 'validator' ? 'student' : 'validator' }; }}><Icon name="shield" size={14} />{tt('users.change_role')}</button>
+                  {#if u.gogs_state === 'verified' || u.gogs_state === 'pending'}<button class="mi" onclick={() => { close(); ask = { kind: 'gogs', u }; }}><Icon name="link-2" size={14} />{tt('users.gogs_unlink')}</button>{/if}
                   {#if u.avatar}<button class="mi" onclick={() => { close(); void simple(u, 'avatar-reset', 'users.avatar_reset_done'); }}><Icon name="eraser" size={14} />{tt('users.avatar_reset')}</button>{/if}
                   <button class="mi" onclick={() => { close(); void simple(u, 'disable', 'users.disabled'); }}><Icon name="ban" size={14} />{tt('users.disable')}</button>
                   <button class="mi bad" onclick={() => { close(); ask = { kind: 'remove', u }; }}><Icon name="trash" size={14} />{tt('users.remove')}</button>
@@ -128,6 +130,9 @@
     <div class="t-fld"><label for="rl">{tt('users.new_role')}</label>
       <select id="rl" class="input" bind:value={ask.role}>{#each ['student', 'validator', 'teacher'] as r (r)}<option value={r}>{tt(`role.${r}`)}</option>{/each}</select></div>
   </Confirm>
+{:else if ask?.kind === 'gogs'}
+  <Confirm title={tt('users.gogs_unlink')} text={tt('users.gogs_unlink_text', { n: ask.u.nickname })} password danger action={tt('users.gogs_unlink')}
+    run={async (v) => { await tapi.post(`/api/users/${ask!.u.id}/gogs-unlink`, { password: v.password }); toast(tt('users.gogs_unlinked_done', { n: ask!.u.nickname })); await load(); }} onclose={() => (ask = null)} />
 {:else if ask?.kind === 'remove'}
   <Confirm title={tt('users.remove')} text={tt('users.remove_text', { n: ask.u.nickname })} password danger typed={ask.u.nickname} run={async (v) => { await tapi.post(`/api/users/${ask!.u.id}/remove`, { password: v.password }); toast(tt('users.removed')); await load(); }} onclose={() => (ask = null)} />
 {/if}

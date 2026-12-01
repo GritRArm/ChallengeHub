@@ -13,29 +13,77 @@ import fcntl
 import getpass
 import logging
 import sys
+from pathlib import Path
 
-from . import VERSION, audit, config, db, security, users
+from . import VERSION, audit, clock, config, db, security, users
 from .webutil import ApiError
+
+
+def _check_database(cfg) -> None:
+    """O-38 / O-23: a database that fails PRAGMA quick_check (or is not a database at all) is never opened. The bad
+    file (with its -wal/-shm) is moved aside to hub.sqlite.corrupt-<UTC time>, a plain message says how to get the last
+    backup back, and the program exits with 3 (so a service manager does not restart it into an empty hub)."""
+    import shutil
+    import sqlite3
+    path = cfg.db_path
+    if not path.exists():
+        return
+    problem = None
+    try:
+        c = sqlite3.connect(str(path), timeout=30)
+        try:
+            c.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            r = c.execute("PRAGMA quick_check").fetchone()
+            if r is None or r[0] != "ok":
+                problem = str(r[0] if r else "no answer")
+        finally:
+            c.close()
+    except sqlite3.OperationalError as e:               # busy/locked/cannot open is not proof of damage
+        if "malformed" not in str(e) and "not a database" not in str(e):
+            return
+        problem = str(e)
+    except sqlite3.DatabaseError as e:                  # "file is not a database", "malformed", encrypted ...
+        problem = str(e)
+    if problem is None:
+        return
+    stamp = clock.now().strftime("%Y%m%dT%H%M%SZ")
+    aside = path.with_name(f"{path.name}.corrupt-{stamp}")
+    path.rename(aside)
+    for suffix in ("-wal", "-shm"):
+        side = Path(str(path) + suffix)
+        if side.exists():
+            shutil.move(str(side), str(aside) + suffix)
+    print(f"The database file is damaged ({problem[:120]}).\n"
+          f"It was moved aside to {aside} (nothing was deleted).\n"
+          "To bring back the last backup, run:  chub restore --latest   and then start the hub again.",
+          file=sys.stderr)
+    sys.exit(config.EXIT_CONFIG)
 
 
 def _open(data_dir):
     cfg = config.load_or_exit(data_dir)
+    _open_db(cfg)
+    return cfg
+
+
+def _open_db(cfg) -> None:
+    _check_database(cfg)
     try:
         db.init(cfg.db_path)
     except db.SchemaTooNew as e:
         print(f"Cannot start: {e}. Use the matching (newer) Challenge Hub version.", file=sys.stderr)
         sys.exit(config.EXIT_CONFIG)
-    return cfg
 
 
 def cmd_serve(args) -> int:
-    cfg = _open(args.data)
+    cfg = config.load_or_exit(args.data)
     lock = open(cfg.path("hub.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("Challenge Hub is already running with this data folder.", file=sys.stderr)
         return 4
+    _open_db(cfg)                                   # after the lock: a second copy must never touch the database file
     import uvicorn
     from .app import create_app
     logging.basicConfig(level=getattr(logging, cfg.log_level.upper()),
@@ -99,6 +147,11 @@ def cmd_demo(args) -> int:
     import shutil
     from pathlib import Path
     data = Path(args.data or "demo-data").resolve()
+    keep = None                     # a rebuild keeps the old passwords, so people's sign-ins keep working
+    acc = data / "DEMO-ACCOUNTS.txt"
+    if args.rebuild and acc.exists():
+        from .demo.build import read_kept_passwords
+        keep = read_kept_passwords(acc.read_text(encoding="utf-8"))
     if args.rebuild and data.exists():
         if not (data / "DEMO-ACCOUNTS.txt").exists() and (data / "hub.sqlite").exists():
             print(f"{data} is not a demo folder — refusing to delete it.", file=sys.stderr)
@@ -112,7 +165,7 @@ def cmd_demo(args) -> int:
     if not cfg.db_path.exists():
         from .demo.build import build
         print("Building the demo (simulated 8-hour school day) …")
-        build(cfg)
+        build(cfg, passwords=keep)
     print((data / "DEMO-ACCOUNTS.txt").read_text(encoding="utf-8"))
     import uvicorn
     from .app import create_app

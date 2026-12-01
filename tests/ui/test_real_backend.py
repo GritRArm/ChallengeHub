@@ -90,7 +90,7 @@ def test_control_panel_save_diff_announce_and_conflict(browser, demo):
     assert "20" in page.inner_text(".diff")
     page.click("text=Apply")
     page.wait_for_selector("textarea")
-    assert "interval" in page.input_value("textarea").lower()
+    assert "interval" in page.input_value("[role=dialog] textarea").lower()      # the composer, not the About fields
     page.click("text=Post to announcements")
     page.wait_for_selector(".toast")
     t = demo.teacher

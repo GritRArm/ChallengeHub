@@ -70,6 +70,7 @@
   const avgMs = $derived(r?.images?.length ? Math.round(r.images.reduce((s: number, i: any) => s + (i.ms ?? 0), 0) / r.images.length) : 0); // eslint-disable-line @typescript-eslint/no-explicit-any
   const failText = $derived.by(() => {
     if (!r || r.ok) return '';
+    if (r.stage === 'run' && r.category === 'import_error' && r.module) return t('errors.load_import_module', { module: r.module });   // C-31
     if (r.stage === 'run') return r.category ? t(`category.${r.category}`) + (r.message ? `: ${r.message}` : '') : t('check.failed');
     return reasonText(r.code ?? '', r.detail ?? '', { path: r.path ?? '' });
   });
@@ -84,7 +85,12 @@
   <div class="titlerow"><h1>{t('check.title')}</h1>{#if sha}<code class="faint">{sha.slice(0, 7)}</code>{/if}</div>
 
   {#if err}<p class="banner fault" role="alert"><Icon name="circle-x" size={16} />{err}</p>{/if}
-  {#if !job || running}
+  {#if !jobId}
+    <div class="empty glass"><div class="ico"><Icon name="shield-check" size={22} /></div><h3>{t('check.none_title')}</h3>
+      <p>{t('check.none_body')}</p><a class="btn primary" href="/c/{slug}/model" use:link>{t('check.none_go')}</a></div>
+  {:else if err && !job}
+    <!-- the banner above says why -->
+  {:else if !job || running}
     <section class="glass wait"><Skeleton w="40%" h="1.2rem" /><p class="muted">{t(job?.state === 'running' ? 'check.running' : 'check.queued')}</p><Skeleton w="100%" h="180px" r="12px" /></section>
   {:else if job.state !== 'done'}
     <p class="banner fault" role="alert"><Icon name="circle-x" size={16} />{t('check.job_failed')}</p>

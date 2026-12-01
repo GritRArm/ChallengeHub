@@ -1,6 +1,6 @@
 <!--
   Soon.svelte
-  Shows: Placeholder for screens that arrive in later milestones (Data, Groups, Admin) and for unknown addresses. Says what comes next.
+  Shows: The "page not found" message for unknown addresses and screens the viewer may not open, with a Home button.
   API data: None.
 -->
 <script lang="ts">
@@ -8,7 +8,7 @@
   import { t } from '../lib/i18n.svelte';
   import { link } from '../lib/router.svelte';
   let { kind }: { kind: string } = $props();
-  const icon = $derived(({ data: 'database', groups: 'users', admin: 'settings', notfound: 'circle-question-mark' } as Record<string, string>)[kind] ?? 'sparkles');
+  const icon = 'circle-question-mark';
 </script>
 <div class="page">
   <div class="empty glass" style="padding:64px 20px">

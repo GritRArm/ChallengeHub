@@ -7,12 +7,12 @@ you never see the hidden final images or labels.
 
 | Task | Where | Notes |
 |---|---|---|
-| **Read code** | Entrants › a student › commit › `miner.py` | Hidden or strange characters are highlighted. `.onnx` shows size and hash only. |
-| **Look at evals** | Board › click a card | Live evals only: scores, images, boxes, logs. Final details appear after the teacher finalizes. |
-| **Raise a flag** | Flags › New | Choose a kind (copy, rule break, suspicious code, …) and **describe the evidence**. The teacher decides. |
-| **Audit re-run** | Eval detail › Re-run | Runs the same model on the same images again. If the answers differ, a "nondeterministic" flag is created. The score never changes. |
-| **Mentor** | Eval detail or entrant › Comment | The student and their group see your note. Be specific and kind. |
-| **Contribute images** | Data › My contributions | Upload your own photos (tick the consent box: your photo, no identifiable people). Labels (YOLO txt) are optional. The teacher reviews them. Your images go to the live pool only, never the final pool. |
+| **Read code** | Data › Code › pick an entrant › a commit › `miner.py` | Hidden or strange characters are highlighted. `.onnx` shows size and hash only. |
+| **Look at evals** | Board › click a card | Live evals: scores, images, boxes, logs. Final scores appear after the teacher finalizes; final images only if the teacher reveals them. |
+| **Raise a flag** | Data › Flags › Raise a flag | Choose a kind (copy, rule break, suspicious code, …) and **describe the evidence**. The teacher decides. |
+| **Audit re-run** | Data › Re-run | Runs the same model on the same images again. If the answers differ, a "nondeterministic" flag is created. The score never changes. |
+| **Mentor** | Data › Notes › pick an entrant | The student and their group see your note. Be specific and kind. |
+| **Contribute images** | Data › Contribute (or Home › Contribute photos) | Tick the consent box, then drop your photos. Labels are optional: add a YOLO `.txt` with the same file name. The teacher reviews every photo; you see received / accepted / rejected (with the reason) and can withdraw while it is still received. Accepted photos go to the sample or live pool, never the final pool (V-09). |
 | **Chat** | Chat panel | You may post in #announcements, challenge channels and group channels (if the teacher allows). |
 
 ## Rules for validators

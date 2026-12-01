@@ -9,7 +9,14 @@
   import SectionTabs from '../../lib/components/teacher/SectionTabs.svelte';
   import Confirm from '../../lib/components/teacher/Confirm.svelte';
   import Skeleton from '../../lib/components/Skeleton.svelte';
-  import { tt } from '../../lib/teacherTexts.svelte';
+  import { tt, hasTT } from '../../lib/teacherTexts.svelte';
+  /** Plain words for an action code: a text `audit.a.<code>` when one exists, otherwise the code made readable
+   *  ("commit.active" → "Commit active"). The code itself stays visible in small type for searching. */
+  const actionLabel = (code: string) => {
+    if (hasTT(`audit.a.${code}`)) return tt(`audit.a.${code}`);
+    const w = code.replace(/[._]+/g, ' ').trim();
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  };
   import { tapi, TErr, challenge, errText } from '../../lib/api/teacher';
   import { dayTime } from '../../lib/format';
   import { toast } from '../../lib/toast.svelte';
@@ -40,7 +47,7 @@
     } catch (e) { err = errText(e); rows = rows ?? []; }
   }
   $effect(() => { void action; void mine; untrack(() => { void load(); }); });
-  $effect(() => { untrack(() => { void challenge(slug).then((c) => (cid = c.id)); }); });
+  $effect(() => { untrack(() => { void challenge(slug).then((c) => (cid = c.id)).catch(() => {}); }); });
 
   const short = (j: string | null) => { if (!j) return ''; try { const o = JSON.parse(j); const s = Object.entries(o).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', '); return s.length > 90 ? s.slice(0, 88) + '…' : s; } catch { return j.slice(0, 90); } };
   const batchSize = (b: string) => rows?.filter((r) => r.batch_id === b).length ?? 1;
@@ -74,7 +81,7 @@
             <tr>
               <td class="num nw">{dayTime(r.at)}</td>
               <td class="nw">{r.actor_name ?? tt('audit.system')} <span class="faint">{r.actor_role ?? ''}</span></td>
-              <td><span class="t-mono">{r.action}</span> <span class="faint">{r.object_kind}{r.object_id ? ' ' + r.object_id : ''}</span></td>
+              <td><b>{actionLabel(r.action)}</b> <span class="faint">{r.object_kind}{r.object_id ? ' ' + r.object_id : ''}</span><br /><span class="t-mono faint code">{r.action}</span></td>
               <td><div class="chg">{#if r.reason}<span>“{r.reason}”</span>{/if}{#if r.before || r.after}<span class="faint">{short(r.before)}{r.before && r.after ? ' → ' : ''}{short(r.after)}</span>{/if}</div></td>
               <td class="r nw">
                 {#if r.batch_id && batchSize(r.batch_id) > 1}<span class="chip">{tt('audit.batch', { n: batchSize(r.batch_id) })}</span>{/if}
@@ -99,6 +106,7 @@
 {/if}
 
 <style>
+  .code { font-size: 0.75rem; }
   .nw { white-space: nowrap; } .chg { display: flex; flex-direction: column; gap: 2px; font-size: 0.86rem; min-width: 200px; word-break: break-word; }
   .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--t2); font-size: 0.9rem; } .chk input { accent-color: var(--accent-3); }
   .w { margin: 4px 0 0; padding-left: 1.1rem; }

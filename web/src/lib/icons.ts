@@ -99,6 +99,8 @@ import SquarePen from 'lucide/dist/esm/icons/square-pen.mjs';
 import Link2 from 'lucide/dist/esm/icons/link-2.mjs';
 import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs';
 import BadgeCheck from 'lucide/dist/esm/icons/badge-check.mjs';
+import Pin from 'lucide/dist/esm/icons/pin.mjs';
+import PinOff from 'lucide/dist/esm/icons/pin-off.mjs';
 
 export type IconNode = [string, Record<string, string | number>][];
 export const icons: Record<string, IconNode> = {
@@ -202,6 +204,8 @@ export const icons: Record<string, IconNode> = {
   'link-2': Link2 as IconNode,
   'sparkles': Sparkles as IconNode,
   'badge-check': BadgeCheck as IconNode,
+  'pin': Pin as IconNode,
+  'pin-off': PinOff as IconNode,
   // aliases used in code
   'home': House as IconNode,
   'smile': FaceSlightlySmiling as IconNode,

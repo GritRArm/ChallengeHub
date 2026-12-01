@@ -17,7 +17,7 @@
   import type { NeedsItem } from '../lib/api/types';
   import { BoardStore } from '../lib/boardstore.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { link } from '../lib/router.svelte';
+  import { link, navigate } from '../lib/router.svelte';
   import { session, slugNow } from '../lib/session.svelte';
   import { toast } from '../lib/toast.svelte';
   import { ago } from '../lib/format';
@@ -27,13 +27,20 @@
   // svelte-ignore state_referenced_locally
   const store = new BoardStore(slugNow());
   let needs = $state<NeedsItem[] | null>(null);
-  const timers = new Map<number, number>();
+  /** Actions wait 10 s for Undo. Leaving Home does them at once (never silently drops an approval). */
+  const timers = new Map<number, { timer: number; run: () => void }>();
   onMount(() => { void store.start(); if (session.me?.role === 'teacher') api.needsYou().then((n) => (needs = n)).catch(() => (needs = [])); });
-  onDestroy(() => { store.stop(); timers.forEach((x) => clearTimeout(x)); });
+  onDestroy(() => { store.stop(); timers.forEach((x) => { clearTimeout(x.timer); x.run(); }); timers.clear(); });
 
   const b = $derived(store.board);
   const ch = $derived(b?.challenge);
   const teacher = $derived(session.me?.role === 'teacher');
+  const validator = $derived(session.me?.role === 'validator');
+  const TOOLS = [
+    { id: 'code', path: '', icon: 'eye' }, { id: 'flags', path: '/flags', icon: 'flag' },
+    { id: 'notes', path: '/notes', icon: 'message-square' }, { id: 'rerun', path: '/rerun', icon: 'refresh-cw' },
+    { id: 'contribute', path: '/contribute', icon: 'images' },
+  ];
   const mine = $derived(b?.rows.find((r) => r.entrant.id === b.me));
   const top5 = $derived(b?.rows.filter((r) => r.rank != null).slice(0, 5) ?? []);
   const KIND_ICON: Record<string, string> = { signup: 'user-plus', group: 'users', gt: 'images', flag: 'flag', alert: 'triangle-exclamation-point', final: 'trophy' };
@@ -41,11 +48,14 @@
 
   function act(item: NeedsItem, action: string) {
     if (!needs) return;
+    const href = item.actions.find((a) => a.id === action)?.href;
+    if (href) { navigate(href.replace('{slug}', slug)); return; }      // a link: open the page, keep the item
     const idx = needs.findIndex((n) => n.id === item.id);
     needs = needs.filter((n) => n.id !== item.id);
     const label = item.actions.find((a) => a.id === action)?.label ?? action;
-    const timer = window.setTimeout(() => { void api.resolveNeeds(item.id, action); timers.delete(item.id); }, 10_000);
-    timers.set(item.id, timer);
+    const run = () => { timers.delete(item.id); api.resolveNeeds(item.id, action).catch((e) => toast((e as Error).message)); };
+    const timer = window.setTimeout(run, 10_000);
+    timers.set(item.id, { timer, run });
     toast(`${label}: ${item.title}`, { undo: () => { clearTimeout(timer); timers.delete(item.id); needs = [...(needs ?? [])]; needs.splice(Math.min(idx, needs.length), 0, item); } });
   }
 </script>
@@ -91,14 +101,26 @@
           {/each}
         {/if}
       </section>
+    {:else if validator}
+      <section class="glass me" aria-label={t('home.desk')}>
+        <header><h2>{t('home.desk')}</h2></header>
+        <p class="faint desk-sub">{t('home.desk_sub')}</p>
+        <div class="tools">
+          {#each TOOLS as x (x.id)}
+            <a class="tool" href="/c/{slug}/validate{x.path}" use:link><span class="ti"><Icon name={x.icon} size={18} /></span>
+              <span class="col" style="gap:1px"><b>{t(`home.tool.${x.id}`)}</b><span class="faint">{t(`home.tool.${x.id}_sub`)}</span></span></a>
+          {/each}
+        </div>
+      </section>
     {:else}
       <section class="glass me">
         <header><h2>{t('home.your_evals')}</h2><a class="btn sm ghost" href="/c/{slug}/evals" use:link>{t('home.all_evals')}<Icon name="chevron-right" size={14} /></a></header>
         {#if mine && b}
           <div class="strip noscrollbar">{#each [...b.columns].sort((x, y) => y.number - x.number).slice(0, 8) as c (c.number)}<EvalCard card={mine.cards[c.number]} n={c.number} labels={ch?.pillar_labels} />{/each}</div>
+        {:else if b}<p class="faint">{t('home.no_evals_yet')}</p>
         {:else}<Skeleton w="100%" h="74px" r="10px" />{/if}
         <div class="acts">
-          <button class="btn primary" onclick={() => toast(t('home.commit_soon'))}><Icon name="git-commit-horizontal" size={16} />{t('home.commit_btn')}</button>
+          <a class="btn primary" href="/c/{slug}/model" use:link><Icon name="git-commit-horizontal" size={16} />{t('home.commit_btn')}</a>
           <a class="btn" href="/c/{slug}/board" use:link><Icon name="trophy" size={16} />{t('home.open_board')}</a>
         </div>
       </section>
@@ -132,6 +154,11 @@
   .tx { grid-area: tx; display: flex; flex-direction: column; min-width: 0; } .tx .faint { font-size: 0.86rem; } .ago { grid-area: ago; font-size: 0.8rem; }
   .btns { grid-area: btns; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
   .strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 16px; }
+  .desk-sub { padding: 0 16px; margin: 0; font-size: 0.88rem; }
+  .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; padding: 10px 16px 14px; }
+  .tool { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); color: inherit; text-decoration: none; min-width: 0; }
+  .tool:hover { border-color: var(--accent-3); } .tool:focus-visible { outline: 2px solid var(--accent-3); outline-offset: 2px; }
+  .tool .ti { color: var(--accent-3); display: inline-flex; } .tool .faint { font-size: 0.8rem; }
   .acts { display: flex; gap: 8px; padding: 6px 16px 10px; flex-wrap: wrap; } .acts.q { padding-top: 12px; }
   .lr { display: grid; grid-template-columns: 24px 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--border); } .lr.me { background: var(--accent-1); box-shadow: inset 3px 0 0 var(--accent-3); } .rk { text-align: center; color: var(--t2); }
   @media (max-width: 960px) { .cols { grid-template-columns: 1fr; } }

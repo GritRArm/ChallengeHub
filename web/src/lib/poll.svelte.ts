@@ -5,6 +5,7 @@
  *  API data: GET /api/poll?cursor=...&visible=1 -> {changed, cursor, next_poll_ms, messages, users, unread, mentions,
  *        notifications:{unread,items}, board_versions:{slug: version}}.
  */
+import { checkVersion } from './version';
 export interface PollData {
   changed: boolean;
   cursor?: string;
@@ -60,6 +61,7 @@ async function pollOnce(): Promise<number> {
   if (cursor) q.set('cursor', cursor);
   try {
     const res = await fetch(`/api/poll?${q}`, { credentials: 'same-origin' });
+    checkVersion(res);                                                  // O-45
     if (res.status === 401) { pollBus.running = false; return 0; }
     if (!res.ok) return 8000;
     const d = (await res.json()) as PollData;

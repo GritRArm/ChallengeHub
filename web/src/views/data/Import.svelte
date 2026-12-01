@@ -23,7 +23,7 @@
   let input = $state<HTMLInputElement>();
   let timer: number | undefined;
 
-  $effect(() => { untrack(() => { void challenge(slug).then((c) => (ch = c)); }); });
+  $effect(() => { untrack(() => { void challenge(slug).then((c) => (ch = c)).catch(() => {}); }); });
   onDestroy(() => clearTimeout(timer));
 
   const rep = $derived(imp?.report ?? {});

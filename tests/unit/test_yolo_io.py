@@ -304,3 +304,16 @@ def test_D29_classes_txt_works_too(tmp_path):
     p = make_zip(tmp_path / "z.zip", [("classes.txt", b"apple\npear\n"), ("images/a.jpg", jpg(1)), ("labels/a.txt", b"1 .5 .5 .2 .2\n")])
     c = analyze(p)["classes"]
     assert c["source"] == "classes.txt" and c["proposal"] == {"0": "apple", "1": "pear"} and not c["needs_mapping"]
+
+
+def test_D21_orphan_label_is_reported_and_skipped(tmp_path):
+    """A label file with no image is listed in the import report and never imported (D-21)."""
+    p = make_zip(tmp_path / "z.zip", [("images/a.jpg", jpg(1)), ("labels/a.txt", b"0 0.5 0.5 0.2 0.2\n"),
+                                      ("labels/ghost.txt", b"1 0.5 0.5 0.3 0.3\n")])
+    pairs, amb, unl, orph = pairs_of(p)
+    assert pairs == {"images/a.jpg": "labels/a.txt"} and orph == ["labels/ghost.txt"]
+    rep = analyze(p)
+    orphans = rep["orphan_labels"]
+    names = orphans["items"] if isinstance(orphans, dict) else orphans
+    assert "labels/ghost.txt" in names                                            # reported
+    assert rep["images"]["paired"] == 1 and rep["images"]["total"] == 1          # skipped: nothing made from it

@@ -43,6 +43,29 @@ def _filter_ok(user: dict, s: dict) -> bool:
     return True
 
 
+def was_validator_here(user: dict, ch: dict) -> bool:
+    """P-25: True when the challenge was not a draft at any moment while the user held validator access
+    (from `validator_since` to the demotion, or now), i.e. they could have looked at it."""
+    start = user.get("validator_since")
+    if not start:
+        return False
+    end = clock.iso()
+    for r in db.all("SELECT at, after FROM audit WHERE action='user.role' AND object_kind='user' AND object_id=? "
+                    "ORDER BY id DESC LIMIT 1", (str(user["id"]),)):
+        if (db.loads(r["after"], {}) or {}).get("role") != "validator":
+            end = r["at"]
+    log = db.all("SELECT at, to_state FROM challenge_state_log WHERE challenge_id=? ORDER BY id", (ch["id"],))
+    if not log:
+        return ch["state"] != "draft"                       # state set without a log row: assume it was visible
+    state_at_start = "draft"
+    for r in log:
+        if r["at"] < start:
+            state_at_start = r["to_state"]
+    if state_at_start != "draft":
+        return True
+    return any(start <= r["at"] <= end and r["to_state"] != "draft" for r in log)
+
+
 def join(user: dict, ch: dict, *, by_teacher: dict | None = None) -> dict:
     """E-01…E-04, E-09, P-25."""
     if ch["mode"] != "individual":
@@ -57,9 +80,7 @@ def join(user: dict, ch: dict, *, by_teacher: dict | None = None) -> dict:
             raise ApiError("join_closed", 403)                                        # E-03
         if not _filter_ok(user, s):
             raise ApiError("join_filter", 403, filter=s["join_filter"])               # E-02
-    if user["validator_since"] and db.scalar(
-            "SELECT count(*) FROM challenge_state_log WHERE challenge_id=? AND to_state='open' AND at>=?",
-            (ch["id"], user["validator_since"]), 0):
+    if was_validator_here(user, ch):
         raise ApiError("was_validator_here", 403)                                     # P-25
     if user["gogs_state"] != "verified" or not user["gogs_uid"]:
         raise ApiError("gogs_not_verified", 409)
@@ -104,8 +125,8 @@ def set_status(actor: dict, eid: int, status: str, reason: str) -> dict:
     with db.tx():
         db.run("UPDATE entrants SET status=?, status_reason=? WHERE id=?", (status, reason or "", eid))
         if status in ("banned", "withdrawn"):
-            db.run("UPDATE commits SET state='withdrawn', ended_at=? WHERE entrant_id=? AND state='active'",
-                   (clock.iso(), eid))
+            db.run("UPDATE commits SET state='withdrawn', reason_code=?, ended_at=? WHERE entrant_id=? AND "
+                   "state='active'", (f"entrant_{status}", clock.iso(), eid))
             for r in db.all("SELECT idem_key FROM commits WHERE entrant_id=? AND state IN "
                             "('requested','fetching','checking','load_test')", (eid,)):
                 db.run("UPDATE jobs SET state='cancelled' WHERE idem_key LIKE ? AND state IN ('queued','running')",
@@ -115,7 +136,29 @@ def set_status(actor: dict, eid: int, status: str, reason: str) -> dict:
         audit.log(f"entrant.{status}", actor=actor, object_kind="entrant", object_id=eid,
                   challenge_id=e["challenge_id"], before={"status": e["status"]}, after={"status": status},
                   reason=reason or "")
+    if status == "active" and e["status"] in ("banned", "withdrawn"):
+        _restore_model(e)
     return get(eid)
+
+
+def _restore_model(e: dict) -> None:
+    """W-08: an unban brings back the model the ban withdrew, unless a newer one is active or commits are closed."""
+    from . import commits
+    from .app_state import cfg
+    ch = challenges.get(e["challenge_id"])
+    s = challenges.settings_of(ch)
+    if ch["state"] not in ("open", "scheduled", "paused") or (ch["state"] == "paused" and s["pause_blocks_commits"]):
+        return
+    if ch["end_at"] and clock.ts() >= clock.to_ts(ch["end_at"]):
+        return
+    if db.one("SELECT 1 FROM commits WHERE entrant_id=? AND state='active'", (e["id"],)):
+        return
+    old = db.one("SELECT * FROM commits WHERE entrant_id=? AND state='withdrawn' AND reason_code=? AND "
+                 "content_hash IS NOT NULL ORDER BY id DESC LIMIT 1", (e["id"], f"entrant_{e['status']}"))
+    if old is None or not cfg().path("snapshots", str(old["id"])).is_dir():
+        return
+    commits.activate(old["id"], counted=bool(old["counted"]))
+    db.run("UPDATE commits SET ended_at=NULL, reason_code='' WHERE id=?", (old["id"],))
 
 
 def add_test_entry(actor: dict, ch: dict) -> dict:

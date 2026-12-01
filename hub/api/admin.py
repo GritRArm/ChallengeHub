@@ -28,6 +28,8 @@ SITE_SETTINGS = {
 
 def csv_cell(v) -> str:
     """O-50: formula-injection guard for spreadsheet apps."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return str(v)                                    # numbers stay numbers (-5.0 is not a formula)
     s = "" if v is None else str(v)
     return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
 
@@ -96,6 +98,8 @@ def audit_revert(request: Request):
     rows = [dict(r) for r in db.all("SELECT * FROM audit WHERE batch_id=? AND revertable=1 ORDER BY id",
                                     (str(data["batch_id"]),))]
     if not rows:
+        if db.scalar("SELECT count(*) FROM audit WHERE batch_id=?", (str(data["batch_id"]),), 0):
+            raise ApiError("audit_irreversible", 409)                                # A-06
         raise not_found()
     conflicts = []
     for r in rows:
@@ -149,20 +153,34 @@ def health(request: Request):
                "queue": queue, "audit_chain_ok": audit.verify_chain()[0]})
 
 
-@api(auth="teacher")
+@api(auth="user")
 def adjustments(request: Request):
-    """GR-25: per-member adjustment in final review (group mode). GET lists the current ones."""
+    """GR-25: per-member adjustment in final review (group mode). The teacher lists and sets them; a student
+    sees only their OWN row (never a team-mate's); validators see none."""
     ch = load(request)
+    u = request.state.user
     if request.method == "GET":
-        rows = db.all("SELECT a.*, u.nickname, g.name AS group_name FROM adjustments a JOIN users u ON u.id=a.user_id "
-                      "JOIN groups g ON g.id=a.group_id WHERE a.challenge_id=? ORDER BY g.name, u.nickname", (ch["id"],))
+        if u["role"] == "teacher":
+            rows = db.all("SELECT a.*, u.nickname, g.name AS group_name FROM adjustments a JOIN users u ON "
+                          "u.id=a.user_id JOIN groups g ON g.id=a.group_id WHERE a.challenge_id=? ORDER BY g.name, "
+                          "u.nickname", (ch["id"],))
+            return ok({"adjustments": [dict(r) for r in rows]})
+        if u["role"] != "student":
+            raise not_found()
+        rows = db.all("SELECT a.user_id, a.points, a.note, a.at, g.name AS group_name FROM adjustments a JOIN groups g "
+                      "ON g.id=a.group_id WHERE a.challenge_id=? AND a.user_id=?", (ch["id"], u["id"]))
         return ok({"adjustments": [dict(r) for r in rows]})
+    if u["role"] != "teacher":
+        raise ApiError("forbidden", 403)
     if ch["mode"] != "group":
         raise ApiError("not_group_mode", 409)
     if ch["state"] not in ("final_review", "finalized"):
         raise ApiError("only_in_final_review", 409)
     data = fields(body(request), ("user_id", "points", "note"), ("user_id", "points", "note"))
-    pts = float(data["points"])
+    try:
+        pts = float(data["points"])
+    except (TypeError, ValueError):
+        raise ApiError("adjustment_invalid")
     if not -100 <= pts <= 100 or not str(data["note"]).strip():
         raise ApiError("adjustment_invalid")
     g = db.one("SELECT g.id FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.challenge_id=? AND "
@@ -230,8 +248,27 @@ def clear_latency(request: Request):
         db.run("UPDATE streaks SET count=0, settled=0, updated_at=? WHERE entrant_id=?", (clock.iso(), e["id"]))
         audit.log("latency.clear", actor=request.state.user, object_kind="entrant", object_id=e["id"],
                   challenge_id=e["challenge_id"], reason=data["reason"], revertable=False)
+    _announce_latency_cleared(e, data["reason"])
     board.build(e["challenge_id"])
     return ok()
+
+
+def _announce_latency_cleared(e: dict, reason: str) -> None:
+    """T-12: a system message in the challenge channel and a notice to the entrant's members. Never blocks the clear."""
+    try:
+        from .. import channel, notify
+        ch = challenges.get(e["challenge_id"])
+        name = entrants.display(e, None, "nickname")["name"]
+        cid = channel.challenge_channel_id(ch["id"])
+        if cid is not None:
+            channel.post_system(cid, "challenge.latency_cleared", {"challenge": ch["slug"], "title": ch["title"],
+                                                                    "entrant": name})
+        for uid in entrants.member_ids(e):
+            notify.notify(uid, "latency_cleared", {"challenge": ch["slug"], "title": ch["title"], "reason": reason[:200]},
+                          coalesce_key=f"latency_cleared:{ch['slug']}")
+    except Exception:
+        import logging
+        logging.getLogger("chub.admin").exception("announce latency clear")
 
 
 @api(auth="teacher")
@@ -284,14 +321,32 @@ def home(request: Request):
             out["alerts"].append({"kind": "no_backup_yet"})
         du = shutil.disk_usage(request.app.state.cfg.data_dir)
         if du.free < 5e9:
-            out["alerts"].append({"kind": "disk_low", "free_gb": round(du.free / 1e9, 1)})
+            out["alerts"].append({"kind": "disk_low", "free_gb": round(du.free / 1e9, 1),
+                                  "read_only": du.free < 1e9})                           # O-35
+        ids_reset = db.get_setting("gogs.ids_reset")                                     # Gogs user ids changed (watch.py)
+        if ids_reset:
+            out["alerts"].append({"kind": "gogs_ids_reset", **ids_reset})
+        from .. import machine
+        drift = machine.drift_alert()                                                    # O-56
+        if drift:
+            out["alerts"].append(drift)
     out["flags"] = [dict(r) for r in db.all(
         "SELECT f.id, f.kind, f.created_at, c.slug FROM flags f LEFT JOIN challenges c ON c.id=f.challenge_id WHERE "
         "f.state='open' ORDER BY f.id DESC LIMIT 50")]
     return ok(out)
 
 
+@api(auth="teacher")
+def gogs_relink_all(request: Request):
+    """G-31: POST /api/admin/gogs/relink-all {password} — new Gogs ids for every linked name (after a reinstall)."""
+    from .. import commits
+    data = fields(body(request), ("password",), ("password",))
+    require_password(request.state.user, data.get("password"))
+    return ok(commits.relink_all(request.state.user))
+
+
 routes = [
+    Route("/api/admin/gogs/relink-all", gogs_relink_all, methods=["POST"]),
     Route("/api/home", home, methods=["GET"]),
     Route("/api/admin/calibrate", calibrate, methods=["POST"]),
     Route("/api/admin/settings", site_settings, methods=["GET", "PATCH"]),

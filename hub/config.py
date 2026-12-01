@@ -154,10 +154,28 @@ def set_value(cfg: Config, section: str, key: str, value) -> None:
         if cur != section:
             lines += ["", f"[{section}]"]
         lines.append(f"{key} = {rendered}")
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    _chmod_private(tmp)
-    os.replace(tmp, f)
+    atomic_write(f, "\n".join(lines) + "\n", private=True)
+
+
+def atomic_write(path: Path, text: str, *, private: bool = False) -> None:
+    """tmp → fsync → rename (O-23): after a power cut the file is either the old one or the new one, never empty."""
+    path = Path(path)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if private:
+        _chmod_private(tmp)
+    os.replace(tmp, path)
+    try:                                                   # make the rename itself durable
+        dfd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError:
+        pass
 
 
 def _toml_value(v) -> str:

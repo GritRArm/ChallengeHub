@@ -126,7 +126,7 @@ Tests are named after rules (`test_W03_…`), so you can run just one rule: `pyt
 | `webutil.py` | the `@api(auth=…)` wrapper, errors, CSRF header | `api`, `ApiError`, `fields()` |
 | `users.py` | sign-up, approve, roles, remove (anonymize) | `signup()`, `approve()`, `change_role()` |
 | `avatars.py` | makes safe 256 px avatars | `process()` |
-| `challenges.py` | settings list (§6a), safe edits, the state machine | `SETTINGS`, `update()`, `transition()` |
+| `challenges.py` | settings list (§6a), safe edits, the state machine, create / duplicate | `SETTINGS`, `update()`, `transition()`, `duplicate()` |
 | `entrants.py` | join / leave / ban; who an entrant is | `join()`, `for_user()`, `display()` |
 | `groups.py` | group mode: create, auto-balance, CSV, proposals, leaders | `create()`, `auto_balance()` |
 | `gogs.py` | talks to Gogs (API) with the bot token | `GogsClient`, `parse_gogs_url()` |
@@ -140,7 +140,8 @@ Tests are named after rules (`test_W03_…`), so you can run just one rule: `pyt
 | `board.py` | the leaderboard JSON | `build()`, `view()` |
 | `gallery.py` | marks correct / wrong / missed boxes per image | `mark()` |
 | `integrity.py` | flags, mentor comments, audit re-run, baselines | `raise_flag()`, `audit_rerun()` |
-| `machine.py` | detects a move to another computer | `check_on_start()` |
+| `machine.py` | detects a move to another computer; engine ping; recalibration every 20 evals | `check_on_start()`, `check_engine()`, `recalibrate_if_due()` |
+| `disk.py` | free-space checks (uploads stop under 5 GB, read-only under 1 GB) | `free_bytes()`, `level()` |
 | `runslots.py` | gives each sandbox run its own CPU cores | `CoreAllocator.take()` |
 | `images.py` + `images_worker.py` | cleans uploaded photos (rotation, colour, size) safely | `normalize()` |
 | `gt/store.py` | images, label versions, pools, reveal rules | `save_labels()`, `assign_pool()` |

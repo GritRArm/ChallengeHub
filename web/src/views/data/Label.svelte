@@ -1,8 +1,10 @@
 <!--
   Label.svelte
   Shows: The labeling tool: a zoom/pan canvas to draw, move, resize and delete boxes, class keys 1-9, undo/redo, copy from the previous image,
-         save with the 409 merge dialog, review, version history with revert, QA warnings, model pre-label, drafts kept in the browser.
-  API data: GET /api/gt/images/<id>, GET/POST /api/gt/images/<id>/labels, POST .../review, .../revert, .../transform, .../status, GET /api/gt/images (neighbours), GET /api/gt/blob/<sha>.
+         save with the 409 merge dialog, review, version history with revert, QA warnings, drafts kept in the browser, keyboard drawing
+         (N, arrows, Shift+arrows, Enter, Esc). Teacher: "Pre-label with a model" runs the baseline model on this unlabeled image
+         (version v0 "model", never reviewed until a person saves), shows the failure category with Retry.
+  API data: POST /api/challenges/<slug>/prelabel {image_ids} -> {job_id}, GET /api/jobs/<id> (state, result {ok, saved | category}), GET /api/gt/images/<id>, GET/POST /api/gt/images/<id>/labels, POST .../review, .../revert, .../transform, .../status, GET /api/gt/images (neighbours), GET /api/gt/blob/<sha>.
 -->
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
@@ -15,6 +17,7 @@
   import { tt } from '../../lib/teacherTexts.svelte';
   import { tapi, TErr, challenge, errText, blobUrl, type Chal } from '../../lib/api/teacher';
   import { toast } from '../../lib/toast.svelte';
+  import { session } from '../../lib/session.svelte';
   import { clock as hhmm, dayTime } from '../../lib/format';
   import { History, HANDLES, boxAt, classColor, clamp, handleAt, handlePos, move, norm, qa, resize, sameBoxes, toNorm, toScreen, type Box, type Handle, type View } from './labelmath';
 
@@ -151,6 +154,7 @@
   function pos(e: PointerEvent): [number, number] { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   function onDown(e: PointerEvent) {
     if (!img) return;
+    kbdEnd(true);
     canvas.setPointerCapture(e.pointerId);
     const [sx, sy] = pos(e); const [nx, ny] = toNorm(view, sx, sy);
     const d: Drag = { mode: 'draw', sx, sy, nx, ny, ox0: ox, oy0: oy, moved: false };
@@ -205,11 +209,73 @@
   }
   const zoomBtn = (f: number) => zoomAt(el.w / 2, el.h / 2, f);
 
+  // ---- model pre-label (D-41, D-42): one job per press; a failure writes nothing and names its category
+  type Pre = { state: 'running' | 'failed' | 'nothing'; category?: string; msg?: string };
+  let pre = $state<Pre | null>(null);
+  let preGen = 0;
+  const isTeacher = $derived(session.me?.role === 'teacher');
+  onDestroy(() => { preGen++; });
+  async function prelabel() {
+    const gen = ++preGen, imageId = id;
+    pre = { state: 'running' };
+    try {
+      const { job_id } = await tapi.post(`/api/challenges/${slug}/prelabel`, { image_ids: [imageId] });
+      for (let n = 0; n < 300; n++) {
+        await new Promise((r) => setTimeout(r, n < 3 ? 500 : 1500));
+        if (gen !== preGen) return;
+        const j = await tapi.get(`/api/jobs/${job_id}`);
+        if (j.state === 'done') {
+          if (!j.result?.ok) { pre = { state: 'failed', category: j.result?.category ?? 'server' }; return; }
+          if (!j.result.saved) { pre = { state: 'nothing' }; return; }
+          pre = null;
+          if (imageId === id) { await refresh(); toast(tt('label.prelabel_done')); }
+          return;
+        }
+        if (j.state === 'failed' || j.state === 'cancelled') { pre = { state: 'failed', category: 'server' }; return; }
+      }
+      pre = { state: 'failed', category: 'timeout' };
+    } catch (e) { if (gen === preGen) pre = { state: 'failed', msg: errText(e) }; }
+  }
+
+  // ---- keyboard draw (O-53): N starts a box in the middle of the view, arrows move, Shift+arrows resize, Enter keeps, Esc cancels
+  let kbd = $state(false);
+  function kbdStart() {
+    if (!img || !ready || kbd || !classes.length) return;
+    const [cx, cy] = toNorm(view, el.w / 2, el.h / 2);
+    const w = 0.15, h = 0.15;
+    const x1 = clamp(cx - w / 2, 0, 1 - w), y1 = clamp(cy - h / 2, 0, 1 - h);
+    boxes.push({ k: classes[cur]?.key ?? classes[0].key, x1, y1, x2: x1 + w, y2: y1 + h });
+    sel = boxes.length - 1; kbd = true; canvas?.focus();
+  }
+  function kbdEnd(keep: boolean) {
+    if (!kbd) return;
+    kbd = false;
+    if (keep) commit(); else { boxes.pop(); sel = -1; }
+  }
+  /** Keys while a new box is being placed; every other key is ignored until Enter or Esc. */
+  function kbdKey(e: KeyboardEvent) {
+    const b = boxes[sel];
+    const step = 0.01, mw = 4 / (img?.w || 100), mh = 4 / (img?.h || 100);
+    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key);
+    if (e.key === 'Enter') { e.preventDefault(); kbdEnd(true); }
+    else if (e.key === 'Escape' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); kbdEnd(false); }
+    else if (/^[1-9]$/.test(e.key) && Number(e.key) <= classes.length) { cur = Number(e.key) - 1; b.k = classes[cur].key; }
+    else if (arrow) {
+      e.preventDefault();
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      if (e.shiftKey) boxes[sel] = { ...b, x2: clamp(b.x2 + dx, b.x1 + mw, 1), y2: clamp(b.y2 + dy, b.y1 + mh, 1) };
+      else boxes[sel] = move(b, dx, dy);
+    }
+  }
+
   // ---- keyboard (also reachable by buttons and the box list)
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select, [role=dialog]') ) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (kbd && !mod && !(e.key === 'Enter' && t.closest('button, a'))) { kbdKey(e); return; }
+    if (!mod && e.key.toLowerCase() === 'n') { e.preventDefault(); kbdStart(); return; }
     if (e.key === ' ') { space = true; e.preventDefault(); return; }
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(false); return; }
     if (mod && e.key === 'Enter') { e.preventDefault(); void save(true); return; }
@@ -389,14 +455,16 @@
         <button class="icon-btn" onclick={() => zoomBtn(1.25)} aria-label={tt('label.zoom_in')} data-tip="{tt('label.zoom_in')} +"><Icon name="zoom-in" size={17} /></button>
         <button class="icon-btn" onclick={fit} aria-label={tt('label.fit')} data-tip="{tt('label.fit')} 0"><Icon name="maximize" size={17} /></button>
         <span class="sep"></span>
+        <button class="icon-btn" class:on={kbd} disabled={!ready || kbd} onclick={kbdStart} aria-label={tt('label.kbd_draw')} data-tip="{tt('label.kbd_draw')} N"><Icon name="square-dashed" size={17} /></button>
         <button class="icon-btn" disabled={!neighbours.prev && !neighbours.next} onclick={copyPrev} aria-label={tt('label.copy_prev')} data-tip="{tt('label.copy_prev')} Ctrl+D"><Icon name="copy-plus" size={17} /></button>
       </div>
       <div class="cv" bind:this={wrap}>
         {#if !ready && !loadErr}<div class="ph"><Skeleton w="100%" h="100%" r="0" /></div>{/if}
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <canvas bind:this={canvas} style:cursor={space ? 'grab' : hover} style:width="{el.w}px" style:height="{el.h}px" aria-label={tt('label.canvas', { n: boxes.length })}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+        <canvas bind:this={canvas} tabindex="0"  style:cursor={space ? 'grab' : hover} style:width="{el.w}px" style:height="{el.h}px" aria-label={tt('label.canvas', { n: boxes.length })} aria-keyshortcuts="N" 
           onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onpointercancel={onUp} onwheel={onWheel} oncontextmenu={(e) => e.preventDefault()}></canvas>
       </div>
+      {#if kbd}<p class="t-info" role="status"><Icon name="square-dashed" size={14} /> {tt('label.kbd_hint')}</p>{/if}
       <div class="classes" role="group" aria-label={tt('label.classes')}>
         {#each classes as c, i (c.key)}
           <button class="cls" class:on={cur === i} aria-pressed={cur === i} style:--c={classColor(i)} onclick={() => setClass(i)}>
@@ -411,6 +479,9 @@
       <div class="acts glass t-card">
         <button class="btn primary" disabled={saving || (!dirty && !isModel && !!head)} onclick={() => save(false)}><Icon name="save" size={15} />{tt('label.save')}</button>
         <button class="btn" disabled={saving || reviewed && !dirty} onclick={() => save(true)} data-tip={tt('label.review_hint')}><Icon name="check-check" size={15} />{tt('label.review')}</button>
+        {#if isTeacher}
+          <button class="btn" disabled={!ready || dirty || !!head || pre?.state === 'running'} onclick={prelabel} data-tip={head ? tt('label.prelabel_has_labels') : tt('label.prelabel_note')}><Icon name="sparkles" size={15} />{tt('label.prelabel')}</button>
+        {/if}
         <Popover align="end" label={tt('label.more')}>
           {#snippet trigger()}<span class="btn ghost"><Icon name="ellipsis" size={16} /></span>{/snippet}
           {#snippet children(close)}
@@ -422,6 +493,16 @@
             {/if}
           {/snippet}
         </Popover>
+        {#if pre}
+          <div class="pre" role="status">
+            {#if pre.state === 'running'}<p class="t-info"><Icon name="timer" size={14} /> {tt('label.prelabel_running')}</p>
+            {:else if pre.state === 'nothing'}<p class="t-info"><Icon name="info" size={14} /> {tt('label.prelabel_nothing')}</p>
+            {:else}
+              <p class="t-err" role="alert">{pre.msg ?? tt('label.prelabel_failed', { why: tt(`category.${pre.category}`) })} {tt('label.prelabel_none_written')}</p>
+              <button class="btn sm" onclick={prelabel}><Icon name="refresh-cw" size={14} />{tt('label.prelabel_retry')}</button>
+            {/if}
+          </div>
+        {/if}
         {#if err}<p class="t-err" role="alert">{err}</p>{/if}
         {#if badIdx.length}<p class="t-err">{tt('label.bad_boxes', { n: badIdx.length })}</p>{/if}
       </div>
@@ -509,12 +590,13 @@
   .tools .icon-btn { width: 32px; height: 32px; } .tools .icon-btn:disabled { opacity: 0.35; cursor: default; }
   .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; } .zl { min-width: 3.2rem; text-align: center; font-size: 0.82rem; }
   .cv { position: relative; height: clamp(300px, calc(100dvh - var(--header-h) - 230px), 760px); border-radius: var(--radius-md); overflow: hidden; background: color-mix(in srgb, var(--s0) 80%, #000); border: 1px solid var(--border); touch-action: none; }
-  .cv canvas { display: block; touch-action: none; outline: none; } .ph { position: absolute; inset: 0; }
+  .cv canvas { display: block; touch-action: none; outline: none; } .cv canvas:focus-visible { outline: 2px solid var(--accent-3); outline-offset: -3px; } .ph { position: absolute; inset: 0; }
   .classes { display: flex; gap: 6px; flex-wrap: wrap; }
   .cls { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); color: var(--t2); font-size: 0.88rem; font-weight: 560; box-shadow: inset 3px 0 0 var(--c); transition: background var(--d1), color var(--d1); }
   .cls:hover { color: var(--t1); background: var(--s2); } .cls.on { background: var(--s3); color: var(--t1); border-color: var(--c); } .cls:focus-visible { outline: 2px solid var(--accent-3); outline-offset: 1px; }
   .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .side > :has(:global([aria-expanded='true'])) { position: relative; z-index: 20; }
+  .pre { flex: 1 1 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .acts { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; } .acts .t-err { flex: 1 1 100%; }
   .bl { max-height: 220px; overflow: auto; } .bl li { padding: 4px 6px; flex-wrap: nowrap; gap: 6px; } .bl li.on { border-color: var(--accent-3); background: var(--accent-1); }
   .pick { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; } .pick:focus-visible { outline: 2px solid var(--accent-3); }

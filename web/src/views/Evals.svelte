@@ -1,6 +1,7 @@
 <!--
   Evals.svelte
-  Shows: My evals: summary tiles, score chart (raw, after, window mean, commit lines) and a filterable table that opens the eval detail.
+  Shows: My evals: summary tiles, the final eval (locked until Finalize, then a link to its detail), score chart (raw, after,
+  window mean, commit lines) and a filterable table that opens the eval detail.
   API data: api.myEvals(slug) and api.commits(slug).
 -->
 <script lang="ts">
@@ -22,14 +23,18 @@
   let Chart = $state<typeof import('../lib/components/LineChart.svelte').default | null>(null);
   let filter = $state<'all' | 'counted' | 'failed' | 'top'>('all');
   let q = $state('');
+  let loadErr = $state('');
   let notes = $state<{ id: number; author: string; body: string; created_at: string }[]>([]);
 
   $effect(() => {
-    api.myEvals(slug).then((d) => (data = d));
+    api.myEvals(slug).then((d) => (data = d)).catch((e) => {
+      loadErr = (e as Error).message;               // show the reason and an empty table, never an endless skeleton
+      data = { entrant: { id: 0, name: '', repo: '' }, rows: [], final: null, window: { official: null, provisional: null, counted: 0, min: 0, rank: null, of: 0 } };
+    });
     import('../lib/components/LineChart.svelte').then((m) => (Chart = m.default));
   });
   $effect(() => { if (!api.mock) real.comments(slug).then((r) => (notes = r.comments)).catch(() => {}); });
-  $effect(() => { if (data) api.commits(slug).then((c) => (commits = c[data!.entrant.id] ?? [])); });
+  $effect(() => { if (data?.entrant.id) api.commits(slug).then((c) => (commits = c[data!.entrant.id] ?? [])).catch(() => {}); });
 
   const rows = $derived((data?.rows ?? []).filter((r) => {
     if (filter === 'counted' && r.outcome !== 'ok') return false;
@@ -60,16 +65,37 @@
     <div class="col" style="gap:2px"><h1>{t('evals.title')}</h1>{#if data}<span class="sub">{data.entrant.repo}</span>{/if}</div>
   </div>
 
+  {#if loadErr}<p class="banner fault" role="alert"><Icon name="circle-x" size={16} />{loadErr}</p>{/if}
+
   <div class="kpis">
     {#if data}
       <div class="kpi glass"><span class="k-label">{t('evals.rank')}</span><span class="k-num">{data.window.rank ? '#' + data.window.rank : '–'}<small> / {data.window.of}</small></span><span class="k-sub">{t('evals.ranked')}</span></div>
       <div class="kpi glass"><span class="k-label">{t('board.score')}</span><span class="k-num"><Num value={data.window.official} /></span><span class="k-sub">{t('evals.provisional')} <Num value={data.window.provisional} /></span></div>
       <div class="kpi glass"><span class="k-label">{t('evals.counted')}</span><span class="k-num">{data.window.counted}<small> / {data.window.min}</small></span><span class="k-sub">{t('evals.window_k')}</span></div>
-      <div class="kpi glass"><span class="k-label">{t('evals.last')}</span><span class="k-num"><Num value={data.rows[0]?.after} /></span><span class="k-sub">#{data.rows[0]?.number} · {dayTime(data.rows[0]?.at ?? '')}</span></div>
+      <div class="kpi glass"><span class="k-label">{t('evals.last')}</span><span class="k-num"><Num value={data.rows[0]?.after} /></span><span class="k-sub">{#if data.rows[0]}#{data.rows[0].number} · {dayTime(data.rows[0].at)}{:else}–{/if}</span></div>
     {:else}
       {#each Array(4) as _, i (i)}<div class="kpi glass"><Skeleton w="50%" h="0.8rem" /><Skeleton w="60%" h="1.7rem" /><Skeleton w="40%" h="0.8rem" /></div>{/each}
     {/if}
   </div>
+
+  {#if data && data.left != null && data.window.official == null && data.window.counted < data.window.min && data.entrant.id}
+    {@const need = data.window.min - data.window.counted}
+    <p class="banner {data.left >= need ? 'info' : 'warn'}" role="status"><Icon name={data.left >= need ? 'info' : 'triangle-exclamation-point'} size={16} />
+      {data.left >= need ? t('evals.left_ok', { left: data.left, need }) : t('evals.left_short', { left: data.left, need })}</p>
+  {/if}
+
+  {#if data?.final}
+    {@const f = data.final}
+    {#if f.hidden}
+      <div class="final glass" role="status"><span class="fi"><Icon name="lock" size={18} /></span>
+        <span class="ft"><b>{t('evals.final_title')}</b><span class="faint">{t('evals.final_hidden')}</span></span>
+        {#if f.reason}<span class="spacer"></span><span class="chip fault">{f.reason}</span>{/if}</div>
+    {:else}
+      <a class="final glass go" href="/c/{slug}/evals/final/{f.number}" use:link><span class="fi"><Icon name="flag" size={18} /></span>
+        <span class="ft"><b>{t('evals.final_title')}</b><span class="faint">{t('evals.final_open')}</span></span>
+        <span class="spacer"></span><span class="num fs">{f2(f.raw)} → <b><Num value={f.after} /></b></span><Icon name="chevron-right" size={16} /></a>
+    {/if}
+  {/if}
 
   {#if notes.length}
     <section class="glass notes"><h2><Icon name="message-square" size={16} />{t('evals.notes')}</h2>
@@ -113,6 +139,13 @@
 </div>
 
 <style>
+  .banner { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); }
+  .banner.info { background: var(--s2); border: 1px solid var(--border); }
+  .banner.warn { background: var(--wait-bg); color: var(--wait); border: 1px solid color-mix(in srgb, var(--wait) 40%, transparent); }
+  .banner.fault { background: var(--fault-bg); color: var(--fault); border: 1px solid color-mix(in srgb, var(--fault) 40%, transparent); }
+  .final { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius-md); flex-wrap: wrap; color: inherit; text-decoration: none; }
+  .final.go:hover { border-color: var(--accent-3); } .final .fi { color: var(--top); display: inline-flex; }
+  .final .ft { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .final .fs { font-size: 1.05rem; }
   .notes { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; } .notes h2 { display: flex; gap: 8px; align-items: center; } .note { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--s1); border: 1px solid var(--border); border-left: 3px solid var(--accent-3); } .note p { grid-column: 1 / -1; line-height: 1.45; overflow-wrap: anywhere; }
   .k-num small { font-size: 0.95rem; color: var(--t3); font-weight: 500; }
   .chart { padding: 14px 16px 10px; } .ch-h { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; } .ch-h h2 { margin-right: auto; }

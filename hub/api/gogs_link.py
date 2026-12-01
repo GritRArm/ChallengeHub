@@ -23,6 +23,8 @@ def me_verify(request: Request):
     u = request.state.user
     if security.rate_limited(f"verifycheck:{u['id']}", 1, 10):
         raise ApiError("cooldown", 429, seconds=10)                                 # G-12
+    if security.rate_limited(f"verifyhour:{u['id']}", 30, 3600):
+        raise ApiError("too_many_tries", 429)
     return ok(commits.check_link("user", u))
 
 
@@ -50,6 +52,8 @@ def group_verify(request: Request):
     g = _group_for_leader(request)
     if security.rate_limited(f"verifycheck:g{g['id']}", 1, 10):
         raise ApiError("cooldown", 429, seconds=10)
+    if security.rate_limited(f"verifyhour:g{g['id']}", 30, 3600):
+        raise ApiError("too_many_tries", 429)
     return ok(commits.check_link("group", g))
 
 

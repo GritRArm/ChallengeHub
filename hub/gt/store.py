@@ -456,7 +456,7 @@ def save_labels(image_id: int, raw_boxes, *, actor: dict | None, base_version: i
             if row["status"] == "inbox" and author_kind != "model":
                 c.execute("UPDATE images SET status='labeling' WHERE id=?", (image_id,))
         if review:
-            review_labels(image_id, version, actor=actor)
+            review_labels(image_id, version, actor=actor, unfreeze_reason=unfreeze_reason)
     return _label(db.one("SELECT * FROM labels WHERE image_id=? AND version=?", (image_id, version)))
 
 

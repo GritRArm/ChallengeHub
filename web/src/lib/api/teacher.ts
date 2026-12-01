@@ -3,6 +3,7 @@
  *        errors are `{error: "code", ...params}` and `errText()` turns them into `errors.<code>` with {params}.
  *  API data: any /api path (the screens name the exact endpoints).
  */
+import { checkVersion } from '../version';
 import { tt } from '../teacherTexts.svelte';
 
 export class TErr extends Error {
@@ -42,6 +43,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new TErr('network', 0);
   }
+  checkVersion(res);                                                    // O-45
   if (!res.ok) throw await parseErr(res);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }

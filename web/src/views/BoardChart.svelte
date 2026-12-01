@@ -16,7 +16,7 @@
   let commits = $state<Record<number, number[]>>({});
   let focus = $state<string | null>(null);
   let showOthers = $state(true);
-  $effect(() => { api.commits(b.challenge.slug).then((c) => (commits = c)); });
+  $effect(() => { api.commits(b.challenge.slug).then((c) => (commits = c)).catch(() => {}); });
 
   const evals = $derived(b.columns.filter((c) => c.state === 'done').map((c) => c.number));
   const top = $derived(b.rows.find((r) => r.rank === 1));

@@ -2,8 +2,9 @@
   GroupPage.svelte
   Shows: the student side of group mode: my group (members, leader badge, leader handover, Gogs organization link),
          group invitations to accept or decline, and a form to propose a new group with invited classmates.
-         Only the leader commits; the group repo lives in the verified Gogs organization.
-  API data: GET /api/challenges/{slug}/groups, /me; POST .../groups/propose, /api/groups/{gid}/invite-response,
+         Only the leader commits; the group repo lives in the verified Gogs organization. The leader can upload or replace the
+         group picture (GR-09); a refusal shows the server's text.
+  API data: POST /api/groups/{gid}/avatar (raw image body), GET /api/challenges/{slug}/groups, /me; POST .../groups/propose, /api/groups/{gid}/invite-response,
          /api/groups/{gid}/leader, /api/groups/{gid}/org/link and /org/verify.
 -->
 <script lang="ts">
@@ -59,6 +60,14 @@
     }
     await act(() => real.proposeGroup(slug, name, ids), t('group.proposed'));
   }
+  /** GR-09: raw image body, the server checks type and size and answers with an errors.<code> text. */
+  async function pickAvatar(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !mine) return;
+    await act(() => real.uploadGroupAvatar(mine.id, file), t('group.avatar_done'));
+  }
   const tone = (s: string) => (s === 'approved' ? 'ok' : s === 'pending' ? 'wait' : s === 'rejected' ? 'fault' : 'grey');
 </script>
 
@@ -82,6 +91,11 @@
         <header>
           <Avatar name={mine.name} size={46} src={mine.avatar} />
           <div class="grow"><h2>{mine.name}</h2><div class="row" style="flex-wrap:wrap"><span class="chip {tone(mine.status)}">{t(`group.status.${mine.status}`)}</span>{#if isLeader}<span class="chip accent"><Icon name="crown" size={12} />{t('group.you_lead')}</span>{/if}</div></div>
+          {#if isLeader}
+            <label class="btn sm" class:disabled={busy} data-tip={t('group.avatar_hint')}><Icon name="image" size={14} />{mine.avatar ? t('group.avatar_replace') : t('group.avatar_upload')}
+              <input class="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={t('group.avatar_upload')} disabled={busy} onchange={pickAvatar} data-testid="group-avatar" />
+            </label>
+          {/if}
           <a class="btn sm" href="/c/{slug}/model" use:link>{t('nav.model')}</a>
         </header>
         {#if mine.reject_reason}<p class="why">{t('pending.reason')}: {mine.reject_reason}</p>{/if}
@@ -128,6 +142,8 @@
   .grp, .prop { padding: 18px; display: flex; flex-direction: column; gap: 12px; } header { display: flex; gap: 14px; align-items: center; } h3 { font-size: 0.95rem; margin-top: 6px; }
   .members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .members li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); flex-wrap: wrap; } .nm { flex: 1; min-width: 100px; font-weight: 560; }
   .org { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); } .why { color: var(--fault); font-size: 0.9rem; }
+  header { flex-wrap: wrap; } label.btn { position: relative; cursor: pointer; overflow: hidden; } label.btn.disabled { opacity: 0.5; cursor: default; }
+  .file { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; } .file:focus-visible { opacity: 1; outline: 2px solid var(--accent-3); outline-offset: -2px; }
   .prop form { display: flex; flex-direction: column; gap: 12px; max-width: 480px; }
   .banner { display: flex; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--fault-bg); color: var(--fault); }
 </style>

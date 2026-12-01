@@ -8,6 +8,9 @@ import { hasText, t } from './i18n.svelte';
 /** detail is "path: more words" for file problems; the path fills {path} in the text. Left-over {placeholders} are dropped. */
 export function reasonText(code: string, detail = '', params: Record<string, string> = {}): string {
   if (!code) return '';
+  // C-31: "module=ultralytics" names the package the sandbox does not have
+  const mod = /(?:^|\s)module=([\w.]+)/.exec(detail);
+  if (mod && /import_error/.test(code)) return t('errors.load_import_module', { module: mod[1] });
   const key = [`errors.fetch_${code}`, `errors.load_${code}`, `errors.${code}`].find((k) => hasText(k));
   const m = /^([^\s:][^:]*?):\s*(.*)$/.exec(detail.trim());
   const p = { path: params.path ?? (m && /[./]/.test(m[1]) ? m[1] : ''), detail: params.detail ?? (m ? m[2] : detail.trim()), ...params };

@@ -152,7 +152,8 @@ class _Repo:
     def __init__(self, entrant: dict):
         self.id = entrant["repo_id"] or (700000 + entrant["id"])
         self.owner_id = entrant["repo_owner_id"]
-        self.private = True
+        # private-mode challenges use private repos (bot as collaborator), public ones public repos (G-21)
+        self.private = db.scalar("SELECT visibility FROM challenges WHERE id=?", (entrant["challenge_id"],), "private") != "public"
         self.mirror = False
         self.empty = False
         self.fork = False

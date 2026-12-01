@@ -223,6 +223,20 @@ def create(actor: dict, *, slug: str, title: str) -> dict:
     return get(cid)
 
 
+def duplicate(actor: dict, src: dict, *, slug: str, title: str) -> dict:
+    """A new draft with the source's spec, classes, mode, visibility, repo names and settings (GR-01: "duplicate the
+    challenge to change the mode"). Not copied: dates, entrants, groups (use groups/copy), pools and evals — a new
+    round starts clean and the final-pool guards (I-07, D-34) stay intact."""
+    ch = create(actor, slug=slug, title=title or src["title"])
+    with db.tx():
+        db.run("UPDATE challenges SET spec_md=?, classes=?, mode=?, visibility=?, repo_name=?, verify_repo=?, settings=? "
+               "WHERE id=?", (src["spec_md"], src["classes"], src["mode"], src["visibility"], src["repo_name"],
+                              src["verify_repo"], src["settings"], ch["id"]))
+        audit.log("challenge.duplicate", actor=actor, object_kind="challenge", object_id=ch["id"],
+                  challenge_id=ch["id"], after={"from": src["slug"]})
+    return get(ch["id"])
+
+
 def update(actor: dict, cid: int, changes: dict, *, row_version: int, ip: str = "") -> tuple[dict, list[dict]]:
     """Apply column + settings changes atomically. Returns (challenge, diff rows for the composer)."""
     ch = get(cid)
@@ -278,6 +292,10 @@ def update(actor: dict, cid: int, changes: dict, *, row_version: int, ip: str = 
                       challenge_id=cid, before={d["key"]: d["before"]}, after={d["key"]: d["after"]},
                       batch_id=batch, revertable=not d["sensitive"])
     ch2 = get(cid)
+    if opened and any(d["key"] in ("cores", "memory_mb") for d in diff):        # L-20: timings no longer comparable
+        db.set_setting("needs_calibration", True)
+        audit.log("machine.calibration_needed", actor=actor, ip=ip, object_kind="challenge", object_id=cid,
+                  challenge_id=cid, reason="cores or memory changed")
     if "end_at" in cols and cols["end_at"] != ch["end_at"] and state != "draft":
         _channel_hook("on_challenge_extended", cid, ch["end_at"], cols["end_at"])           # H-22 extend
     if score_changed and state != "draft":
@@ -391,7 +409,23 @@ def transition(cid: int, to: str, *, actor: dict | None, reason: str = "", extra
         audit.log(f"challenge.{to}", actor=actor, object_kind="challenge", object_id=cid, challenge_id=cid,
                   before={"state": frm}, after={"state": to, **(extra or {})}, reason=reason)
     _channel_hook("on_challenge_transition", cid, frm, to, reason)                      # H-22
+    if to in _BOARD_STATES or frm == "finalized":
+        _rebuild_board(cid)
     return get(cid)
+
+
+# States whose entry changes what the board shows (final ranking appears, is withdrawn or is published): no cached
+# snapshot may be served after them (F-15).
+_BOARD_STATES = {"open", "final_running", "final_review", "finalized", "archived"}
+
+
+def _rebuild_board(cid: int) -> None:
+    try:
+        from . import board
+        board.build(cid)
+    except Exception:
+        import logging
+        logging.getLogger("chub.challenges").exception("board rebuild after transition")
 
 
 def _channel_hook(name: str, *args) -> None:
@@ -484,16 +518,18 @@ def back_to_draft(actor: dict, cid: int) -> dict:
 
 
 def reopen(actor: dict, cid: int, new_end: str, reason: str) -> dict:
-    """L-13/L-14/C-15: back to open; the final is marked superseded."""
+    """L-13/L-14/C-15: back to open; the final is marked superseded. Everything is validated BEFORE anything moves,
+    so a refused re-open leaves a finalized challenge finalized (F-15). From finalized it passes through
+    final_review (the un-finalize step of Appendix B) in the same transaction."""
     ch = get(cid)
-    if ch["state"] == "finalized":
-        ch = transition(cid, "final_review", actor=actor, reason="un-finalize: " + reason)
-    if ch["state"] not in ("ending", "final_running", "final_review"):
+    if ch["state"] not in ("ending", "final_running", "final_review", "finalized"):
         raise ApiError("bad_transition", 409, frm=ch["state"], to="open")
     end = _iso_or_none(new_end)
     if not end or clock.to_ts(end) <= clock.ts() + settings_of(ch)["interval_min"] * 60:
         raise ApiError("end_too_soon")
     with db.tx():
+        if ch["state"] == "finalized":
+            transition(cid, "final_review", actor=actor, reason="un-finalize: " + reason)
         db.run("UPDATE evals SET state='superseded' WHERE challenge_id=? AND kind='final' AND state<>'deleted'",
                (cid,))
         db.run("UPDATE commits SET state='active' WHERE challenge_id=? AND state='final'", (cid,))

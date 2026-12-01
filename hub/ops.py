@@ -73,9 +73,7 @@ def read_state() -> dict:
 def write_state(d: dict) -> None:
     p = state_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=1, sort_keys=True))
-    os.replace(tmp, p)
+    config.atomic_write(p, json.dumps(d, indent=1, sort_keys=True))
 
 
 def release_dir() -> Path | None:
@@ -458,7 +456,7 @@ def _same_disk(a: Path, b: Path) -> bool:
     return False
 
 
-def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "manual") -> dict:
+def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "manual", actor: dict | None = None) -> dict:
     """Online backup into ONE file (.chubbak = tar): consistent DB copy, referenced blobs, config, hash manifest.
 
     `dest` is a folder (name is generated) or a file name. The file is written as .tmp, verified, then renamed,
@@ -541,7 +539,11 @@ def backup(cfg: config.Config, dest: str | Path | None = None, *, tag: str = "ma
         raise
     finally:
         shutil.rmtree(tmpdb, ignore_errors=True)
-    return {"path": str(out), "bytes": out.stat().st_size, "schema_version": schema, "blobs": len(present),
+    size = out.stat().st_size
+    from . import audit                                             # O-41 / A-07: every backup is audited
+    audit.log("ops.backup", actor=actor, object_kind="backup", object_id=out.name,
+              after={"path": str(out), "bytes": size, "tag": tag, "blobs": len(present)})
+    return {"path": str(out), "bytes": size, "schema_version": schema, "blobs": len(present),
             "warnings": warnings, "at": clock.iso()}
 
 

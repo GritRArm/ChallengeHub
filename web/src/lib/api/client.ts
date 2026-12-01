@@ -6,11 +6,12 @@
  *  API data: /api/state, /api/me, /api/challenges/..., /api/poll, /api/channels, /api/notifications, /api/home.
  *        New student screens use the `real` object at the bottom (setup, sign-in, repo, commits, groups...).
  */
+import { checkVersion } from '../version';
 import { t } from '../i18n.svelte';
 import { pollBus, subscribe as onPoll } from '../poll.svelte';
 import type {
-  Api, AppState, Board, BoardRow, Card, Channel, ChallengeFull, ChallengeLite, ControlState, DiffItem, EvalDetail, Latency, Me,
-  Message, MyEvalRow, MyEvals, NeedsItem, Notif, Outcome, Prefs, Role,
+  Api, AppState, Board, BoardRow, Card, Channel, ChatMute, ChallengeFull, ChallengeLite, ControlState, DiffItem, EvalDetail, Latency, Me,
+  Message, MsgHistory, MyEvalRow, MyEvals, NeedsItem, Notif, Outcome, Prefs, Role,
 } from './types';
 
 /** Texts for server errors: errors.<code> with the extra fields of the error body as {placeholders}. */
@@ -35,11 +36,15 @@ async function raw(method: string, path: string, body?: unknown, init: RequestIn
   let payload: BodyInit | undefined;
   if (body instanceof Blob || body instanceof ArrayBuffer) payload = body as BodyInit;
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+  let res: Response;
   try {
-    return await fetch(path, { method, headers: { ...headers, ...(init.headers as object) }, body: payload, credentials: 'same-origin', ...init });
+    // init first: its own `headers` must not replace ours (that dropped X-CHUB → 403 on avatar uploads)
+    res = await fetch(path, { ...init, method, headers: { ...headers, ...(init.headers as object) }, body: payload, credentials: 'same-origin' });
   } catch {
     throw new ApiError('network', 0);
   }
+  checkVersion(res);                                                    // O-45: the hub was upgraded → reload once
+  return res;
 }
 
 async function call<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
@@ -125,13 +130,24 @@ function toEvalRow(e: any, card: Card | undefined): MyEvalRow { // eslint-disabl
   };
 }
 
+/** E-04: live evals still due before the end, from the next slot and the interval (eval hours make it lower). */
+function evalsLeft(c: { state: string; next_eval_at: string | null; end_at: string; interval_min: number }): number | null {
+  if (!['open', 'paused'].includes(c.state) || !c.next_eval_at || !c.end_at || !c.interval_min) return null;
+  const span = Date.parse(c.end_at) - Date.parse(c.next_eval_at);
+  return span < 0 ? 0 : Math.floor(span / (c.interval_min * 60_000)) + 1;
+}
+
 async function myEvals(slug: string): Promise<MyEvals> {
   const [r, b] = await Promise.all([get<any>(`/api/challenges/${slug}/evals/mine`), fetchBoard(slug)]); // eslint-disable-line @typescript-eslint/no-explicit-any
   const row = b.rows.find((x) => x.mine);
   const rows = (r.evals as any[]).filter((e) => e.kind === 'live').map((e) => toEvalRow(e, row?.cards[e.number])); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const fin = (r.evals as any[]).filter((e) => e.kind === 'final').sort((a, b) => b.number - a.number)[0]; // eslint-disable-line @typescript-eslint/no-explicit-any
   return {
     entrant: { id: r.entrant?.id ?? 0, name: r.entrant?.name ?? '', repo: r.entrant?.repo ?? '' },
     rows,
+    left: evalsLeft(b.challenge),
+    final: fin ? { number: fin.number, hidden: !!fin.hidden, outcome: outcome(fin.state), raw: fin.raw ?? null, after: fin.after ?? null,
+      reason: reasonText(fin.category, fin.message) } : null,
     window: {
       official: row?.official ?? null, provisional: row?.provisional ?? null, counted: row?.evals_counted ?? 0, min: b.challenge.min_evals,
       rank: row?.rank ?? null, of: b.rows.filter((x) => x.rank != null).length,
@@ -139,11 +155,12 @@ async function myEvals(slug: string): Promise<MyEvals> {
   };
 }
 
-async function evalDetail(slug: string, n: number, entrant?: number): Promise<EvalDetail> {
+async function evalDetail(slug: string, n: number, entrant?: number, kind: 'live' | 'final' = 'live'): Promise<EvalDetail> {
   const q = entrant ? `?entrant=${entrant}` : '';
-  const [d, full, b] = await Promise.all([get<any>(`/api/challenges/${slug}/evals/live/${n}${q}`), challengeFull(slug), fetchBoard(slug)]); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [d, full, b] = await Promise.all([get<any>(`/api/challenges/${slug}/evals/${kind}/${n}${q}`), challengeFull(slug), fetchBoard(slug)]); // eslint-disable-line @typescript-eslint/no-explicit-any
   const row = b.rows.find((x) => (entrant ? x.entrant.id === entrant : x.mine));
-  const card = row?.cards[n];
+  const card = kind === 'live' ? row?.cards[n] : undefined;
+  const cardNums = b.rows.flatMap((x) => Object.keys(x.cards ?? {}).map(Number));
   const res = d.result ?? {};
   const classes: { key: string; name: string }[] = d.classes ?? [];
   const gallery: any[] = d.gallery ?? []; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -151,7 +168,9 @@ async function evalDetail(slug: string, n: number, entrant?: number): Promise<Ev
     number: d.eval.number, at: d.eval.at, outcome: outcome(res.state), reason: reasonText(res.category, res.message),
     raw: res.raw ?? null, after: res.after ?? null,
     pillars: { mAP: res.pillars?.map50 ?? 0, FP: res.pillars?.fp ?? 0 },
-    rank_in_eval: null, hidden: !!d.hidden, n_images: d.eval.n_images, sha7: '',
+    rank_in_eval: res.rank ?? null, hidden: !!d.hidden, n_images: d.eval.n_images, sha7: res.sha7 ?? '', kind,
+    entrant: entrant && row ? { id: entrant, name: row.entrant.name } : null,
+    last: cardNums.length ? Math.max(...cardNums) : null, images_shown: Array.isArray(d.gallery),
     classes: Object.entries(res.per_class ?? {}).map(([i, c]: [string, any]) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
       name: classes[+i]?.name ?? `#${i}`, ap: c.ap ?? 0, tp: c.tp ?? 0, fp: c.fp ?? 0, fn: Math.max(0, (c.n_gt ?? 0) - (c.tp ?? 0)),
     })),
@@ -177,12 +196,6 @@ async function evalDetail(slug: string, n: number, entrant?: number): Promise<Ev
       };
     }),
   };
-  // rank in this eval and commit id come from "my evals" (same call the table uses; the board is cached)
-  try {
-    const mine = await get<any>(`/api/challenges/${slug}/evals/mine`); // eslint-disable-line @typescript-eslint/no-explicit-any
-    const m = (mine.evals as any[]).find((e) => e.kind === 'live' && e.number === n); // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (m && !entrant) { base.rank_in_eval = m.rank ?? null; base.sha7 = m.sha7; }
-  } catch { /* the detail is still useful without it */ }
   return base;
 }
 
@@ -214,10 +227,40 @@ function toMessage(m: any, users: Record<string, any>, channel: string): Message
 export { toMessage };
 
 function toChannel(c: any): Channel { // eslint-disable-line @typescript-eslint/no-explicit-any
-  return { id: String(c.id), name: c.name, topic: '', unread: c.unread ?? 0, mentions: c.mentions ?? 0, kind: c.kind, can_post: !!c.can_post, locked: !!c.locked, slow_mode_s: c.slow_mode_s };
+  return { id: String(c.id), name: c.name, topic: '', unread: c.unread ?? 0, mentions: c.mentions ?? 0, kind: c.kind, can_post: !!c.can_post, locked: !!c.locked, slow_mode_s: c.slow_mode_s,
+    muted: !!c.muted, frozen: !!c.frozen, pinned_count: c.pinned_count ?? 0 };
 }
 
+/** Teacher moderation of the chat (H-09, H-12, H-25). The server answers 403 for anyone else. */
+export const chatMod = {
+  async pin(channel: string, id: number, pinned: boolean): Promise<Message> {
+    const r = await post<any>(`/api/messages/${id}/pin`, { pinned }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return toMessage(r.message, r.users, channel);
+  },
+  async pins(channel: string): Promise<Message[]> {
+    const r = await get<any>(`/api/channels/${channel}/pins`); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return (r.messages as any[]).map((m) => toMessage(m, r.users, channel)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
+  /** A page of messages around one id (jump to a pinned message that is not loaded). */
+  async around(channel: string, id: number): Promise<Message[]> {
+    const r = await get<any>(`/api/channels/${channel}/messages?around=${id}`); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return (r.messages as any[]).map((m) => toMessage(m, r.users, channel)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
+  history: async (id: number) => (await get<{ history: MsgHistory[] }>(`/api/messages/${id}/history`)).history,
+  lock: async (channel: string, locked: boolean) => (await post<{ locked: boolean }>(`/api/channels/${channel}/lock`, { locked })).locked,
+  slowMode: async (channel: string, seconds: number) => (await post<{ slow_mode_s: number }>(`/api/channels/${channel}/slowmode`, { seconds })).slow_mode_s,
+  /** duration: 10m | 1h | 1d | until_lifted | lift (lift needs the same scope the mute was made with). */
+  mute: (channel: string, userId: number, duration: string, scope: 'channel' | 'global' = 'channel', reason = '') =>
+    post<{ until?: string | null; lifted?: number }>(`/api/channels/${channel}/mute`, { user_id: userId, duration, scope, reason }),
+  mutes: async (channel: string) => (await get<{ mutes: ChatMute[] }>(`/api/channels/${channel}/mutes`)).mutes,
+};
+
 /* ------------------------------------------------------------------ teacher home */
+/** Numbers and words of an alert (percent, mismatched, checked, free_gb…) for its text placeholders. */
+function alertParams(a: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(Object.entries(a).filter(([, v]) => typeof v === 'number' || typeof v === 'string')
+    .map(([k, v]) => [k, typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(1) : String(v)]));
+}
 function needsFrom(h: any): NeedsItem[] { // eslint-disable-line @typescript-eslint/no-explicit-any
   const out: NeedsItem[] = [];
   const at = h.server_now;
@@ -225,15 +268,15 @@ function needsFrom(h: any): NeedsItem[] { // eslint-disable-line @typescript-esl
   const s = h.signups ?? [];
   if (s.length) {
     out.push({ id: ++id, kind: 'signup', title: t('needs.signups', { n: s.length }), detail: s.slice(0, 3).map((x: any) => x.nickname).join(', '), at: s[0].created_at, // eslint-disable-line @typescript-eslint/no-explicit-any
-      actions: [{ id: 'approve_signups', label: t('needs.approve_all'), primary: true }, { id: 'open_users', label: t('needs.review'), href: '/admin/users?status=pending' }] });
+      actions: [{ id: 'approve_signups', label: t('needs.approve_all'), primary: true }, { id: 'open_users', label: t('needs.review'), href: '/c/{slug}/admin' }] });
   }
   for (const g of h.group_proposals ?? []) {
     out.push({ id: ++id, kind: 'group', title: t('needs.group', { name: g.name }), detail: g.slug, at,
       actions: [{ id: `group_approve:${g.id}`, label: t('needs.approve'), primary: true }, { id: `group_reject:${g.id}`, label: t('needs.decline'), danger: true }] });
   }
-  if (h.gt_inbox) out.push({ id: ++id, kind: 'gt', title: t('needs.gt', { n: h.gt_inbox }), detail: t('needs.gt_detail'), at, actions: [{ id: 'open_gt', label: t('needs.open_inbox'), primary: true, href: '/data/inbox' }] });
-  for (const f of h.flags ?? []) out.push({ id: ++id, kind: 'flag', title: t('needs.flag', { kind: t(`needs.flag_kind.${f.kind}`) }), detail: f.slug ?? '', at: f.created_at, actions: [{ id: 'open_flag', label: t('needs.review'), primary: true, href: `/c/${f.slug}/flags` }] });
-  for (const a of h.alerts ?? []) out.push({ id: ++id, kind: 'alert', title: t(`needs.alert.${a.kind}`, { state: a.state ?? '' }), detail: t(`needs.alert_detail.${a.kind}`), at, actions: [{ id: 'open_admin', label: t('needs.open_admin'), href: '/admin' }] });
+  if (h.gt_inbox) out.push({ id: ++id, kind: 'gt', title: t('needs.gt', { n: h.gt_inbox }), detail: t('needs.gt_detail'), at, actions: [{ id: 'open_gt', label: t('needs.open_inbox'), primary: true, href: '/c/{slug}/data/inbox' }] });
+  for (const f of h.flags ?? []) out.push({ id: ++id, kind: 'flag', title: t('needs.flag', { kind: t(`needs.flag_kind.${f.kind}`) }), detail: f.slug ?? '', at: f.created_at, actions: [{ id: 'open_flag', label: t('needs.review'), primary: true, href: `/c/${f.slug ?? '{slug}'}/validate/flags` }] });
+  for (const a of h.alerts ?? []) out.push({ id: ++id, kind: 'alert', title: t(`needs.alert.${a.kind}`, { state: a.state ?? '', ...alertParams(a) }), detail: t(`needs.alert_detail.${a.kind}`, alertParams(a)), at, actions: [{ id: 'open_admin', label: t('needs.open_admin'), href: a.kind === 'gogs_ids_reset' || a.kind === 'gogs' ? '/c/{slug}/admin/gogs' : '/c/{slug}/admin/health' }] });
   for (const f of h.finals_waiting ?? []) out.push({ id: ++id, kind: 'final', title: t('needs.final', { title: f.title }), detail: t('needs.final_detail'), at, actions: [{ id: 'open_control', label: t('needs.open_control'), primary: true, href: `/c/${f.slug}/control` }] });
   return out;
 }
@@ -267,7 +310,7 @@ export const client: Api = {
     const b = await fetchBoard(slug);
     return Object.fromEntries(b.rows.map((r) => [r.entrant.id, r.commit_evals ?? []]));
   },
-  evalDetail: (slug, n) => evalDetail(slug, n),
+  evalDetail: (slug, n, kind, entrant) => evalDetail(slug, n, entrant, kind ?? 'live'),
   async control(slug): Promise<ControlState> {
     const challenge = await challengeFull(slug, true);
     const [health, check] = await Promise.all([
@@ -360,6 +403,11 @@ export const real = {
   linkGogs: (url: string) => post<{ code: string; owner: string; verify_repo: string; expires_at: string }>('/api/me/gogs/link', { url }),
   verifyGogs: () => post<{ verified: boolean; owner: string }>('/api/me/gogs/verify'),
   challengesFull: () => get<{ challenges: ChallengeFull[] }>('/api/challenges'),
+  finalRerun: (slug: string) => post<{ requeued: number }>(`/api/challenges/${slug}/final/rerun`, {}),
+  finalExclude: (slug: string, entrant_id: number, reason: string) => post(`/api/challenges/${slug}/final/exclude`, { entrant_id, reason }),
+  deleteEval: (slug: string, kind: string, n: number, reason: string, confirm: string) => post(`/api/challenges/${slug}/evals/${kind}/${n}/delete`, { reason, confirm }),
+  createChallenge: (slug: string, title: string) => post<{ challenge: ChallengeFull }>('/api/challenges', { slug, title }),
+  duplicateChallenge: (from: string, slug: string, title: string) => post<{ challenge: ChallengeFull }>(`/api/challenges/${from}/duplicate`, { slug, title }),
   challenge: (slug: string) => challengeFull(slug, true),
   mine: (slug: string) => get<any>(`/api/challenges/${slug}/me`),
   join: (slug: string) => post<any>(`/api/challenges/${slug}/join`),
@@ -377,6 +425,14 @@ export const real = {
   setLeader: (gid: number, userId: number) => post<{ group: any }>(`/api/groups/${gid}/leader`, { user_id: userId }),
   linkOrg: (gid: number, url: string) => post<{ code: string; owner: string; verify_repo: string; expires_at: string }>(`/api/groups/${gid}/org/link`, { url }),
   verifyOrg: (gid: number) => post<{ verified: boolean; owner: string }>(`/api/groups/${gid}/org/verify`),
+  /** GR-09: the leader (or teacher) sets the group picture; same raw-body upload as the user avatar. */
+  async uploadGroupAvatar(gid: number, file: Blob) {
+    // X-CHUB is passed here because raw() lets `init.headers` replace its own headers (the CSRF guard would refuse the upload)
+    const res = await raw('POST', `/api/groups/${gid}/avatar`, file, { headers: { 'Content-Type': 'application/octet-stream', 'X-CHUB': '1' } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { const { error, ...p } = j; throw new ApiError(error ?? 'server', res.status, p); }
+    return j as { avatar: string };
+  },
   /** Classmates a student may invite: id + nickname. The hub has no such list for students yet (GET .../classmates), so this is empty then. */
   classmates: (slug: string) => get<{ students: { id: number; nickname: string }[] }>(`/api/challenges/${slug}/classmates`).then((r) => r.students).catch(() => [] as { id: number; nickname: string }[]),
   comments: (slug: string) => get<{ comments: any[] }>(`/api/challenges/${slug}/comments`),

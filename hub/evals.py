@@ -314,6 +314,11 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
                       latency_state=lat, **common)
         _write_score(rid, ev, {"pillars": {}, "raw": 0.0, "after": 0.0, "per_class": {}}, {})
         _streak(r, commit, "own_fail_hang" if result.category in ("timeout", "too_slow") else "own_fail_crash", ev)
+    elif ev["kind"] == "final" and lat_state == "fail":
+        # F-09: the final uses the same gate (with the re-time above); a fail scores 0, "too slow".
+        # Predictions and timings are kept (common) so the teacher can still look at them.
+        _write_result(rid, state="own_fail", category="too_slow", message="too slow", latency_state="fail", **common)
+        _write_score(rid, ev, {"pillars": {}, "raw": 0.0, "after": 0.0, "per_class": {}}, {})
     else:
         preds, counts, structural = _parse_all(ch, gts, frames)
         if structural:
@@ -329,11 +334,28 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
                 _write_result(rid, state="grey", category="scoring_error", message="", **common)   # R-03
                 finish_if_complete(ev["id"])
                 return {"grey": "scoring"}
+            if sc["grey"]:                                                       # I-09: no class has GT in this sample
+                _write_result(rid, state="grey", category="no_gt", message="", latency_state=lat_state, **common)
+                finish_if_complete(ev["id"])
+                return {"grey": "no_gt"}
             _write_result(rid, state="ok", category=None, message="", latency_state=lat_state, **common)
             _write_score(rid, ev, sc, counts)
             _streak(r, commit, {"pass": "pass", "retimed": "pass", "fail": "fail"}.get(lat_state, "not_measured"), ev)
     finish_if_complete(ev["id"])
     return {"outcome": result.outcome}
+
+
+SERVER_FAULT_CATEGORIES = ("server", "server_restart", "scoring_error")
+
+
+def server_fault_results(eval_id: int) -> list[dict]:
+    """F-08: results of an eval that ended GREY with a server-type problem, are not excluded, and whose entrant is
+    still active. They are retried automatically twice; after that they block finalize until re-run or excluded."""
+    q = ",".join("?" * len(SERVER_FAULT_CATEGORIES))
+    return [dict(r) for r in db.all(
+        f"SELECT r.* FROM eval_results r JOIN entrants e ON e.id=r.entrant_id WHERE r.eval_id=? AND r.state='grey' AND "
+        f"r.category IN ({q}) AND r.excluded IS NULL AND e.status='active' AND e.kind<>'baseline' ORDER BY r.id",
+        (eval_id, *SERVER_FAULT_CATEGORIES))]
 
 
 def warmup_for(n: int) -> int:
@@ -346,7 +368,9 @@ def _latency(result, ms: list[float], s: dict) -> tuple[str, float | None]:
     """(pass | fail | borderline | not_measured, p95). p95 == limit passes (T-03)."""
     p95 = latency.percentile(ms, s["latency_q"], warmup=warmup_for(len(ms)))
     base = db.get_setting("echo_baseline_ms")
-    if p95 is None or (base is not None and result.echo_ms is not None and result.echo_ms > base + 5):
+    echo = getattr(result, "echo_max_ms", None)                                  # slowest of the echoes = p95 (R-31)
+    echo = result.echo_ms if echo is None else max(echo, result.echo_ms or 0.0)
+    if p95 is None or (base is not None and echo is not None and echo > base + 5):
         return "not_measured", p95                                               # R-31 host busy
     return latency.classify(p95, s["latency_ms"]), p95
 
@@ -411,7 +435,7 @@ def _run_failed(payload: dict, error: str) -> None:
 
 
 # ------------------------------------------------------------------------------------------- finish
-def finish_if_complete(eval_id: int) -> bool:
+def finish_if_complete(eval_id: int, *, bump: bool = True) -> bool:
     with db.tx():
         ev = db.one("SELECT * FROM evals WHERE id=?", (eval_id,))
         if ev is None or ev["state"] not in ("created", "running"):
@@ -444,7 +468,8 @@ def finish_if_complete(eval_id: int) -> bool:
         if state in ("done", "partial") and ev["kind"] == "live":
             from .gt import store as gt_store
             ids = db.loads(ev["images"], [])
-            gt_store.bump_uses(ev["challenge_id"], ids)                                         # I-16
+            if bump:                                                                            # not again after a repair
+                gt_store.bump_uses(ev["challenge_id"], ids)                                     # I-16
             if challenges.settings_of(challenges.get(ev["challenge_id"]))["reveal_live_images"]:
                 gt_store.reveal(ids)                                                            # §3 A3
     _after_eval(ev["challenge_id"], eval_id)
@@ -491,21 +516,117 @@ def _after_eval(challenge_id: int, eval_id: int) -> None:
 @jobs.handler("rescore_challenge", lane="default")
 def rescore_challenge(payload: dict, job: jobs.Job) -> dict:
     """L-17/L-18/F-18: recompute scores from stored predictions with the current config; no sandbox runs.
-    Old score rows are kept (current=0) so a revert can restore them (A-05)."""
+    Old score rows are kept (current=0) so a revert can restore them (A-05).
+
+    A settings-driven re-score (θ, β, weights, preset) keeps each eval's frozen labels (I-13). A manual full
+    re-score (payload "labels": true, F-12 / I-04 / D-40) first moves every eval to the latest REVIEWED label
+    version of its images, so a corrected label reaches the scores; the new versions are frozen again."""
     ch = challenges.get(payload["challenge_id"])
     cfg = _score_cfg(ch)
     n = 0
-    for ev in db.all("SELECT * FROM evals WHERE challenge_id=? AND state IN ('done','partial') ORDER BY id", (ch["id"],)):
+    broken = {r["eval_id"] for r in db.all(
+        "SELECT r.eval_id FROM eval_results r JOIN evals e ON e.id=r.eval_id WHERE e.challenge_id=? AND "
+        "r.state='grey' AND r.category='scoring_error' AND r.preds_blob IS NOT NULL", (ch["id"],))}
+    for ev in db.all("SELECT * FROM evals WHERE challenge_id=? AND state IN ('done','partial','not_counted') "
+                     "ORDER BY id", (ch["id"],)):
         ev = dict(ev)
+        if ev["state"] == "not_counted" and ev["id"] not in broken:
+            continue
         image_ids = db.loads(ev["images"], [])
-        gts = gt_images(ch, image_ids, db.loads(ev["label_versions"], {}))
-        for r in db.all("SELECT * FROM eval_results WHERE eval_id=? AND state='ok'", (ev["id"],)):
+        versions = db.loads(ev["label_versions"], {})
+        if payload.get("labels"):
+            from .gt import store as gt_store
+            latest = {str(k): v for k, v in gt_store.label_versions_for(ch["id"], image_ids).items()}
+            versions = {**versions, **latest}
+            gt_store.freeze_versions(versions)
+            db.run("UPDATE evals SET label_versions=? WHERE id=?", (db.dumps(versions), ev["id"]))
+        gts = gt_images(ch, image_ids, versions)
+        repaired = 0
+        for r in db.all("SELECT * FROM eval_results WHERE eval_id=? AND (state='ok' OR (state='grey' AND "
+                        "category='scoring_error' AND preds_blob IS NOT NULL))", (ev["id"],)):
             frames = get_json(r["preds_blob"]) or {}
             preds, counts, structural = _parse_all(ch, gts, frames)
             if structural:
                 continue                                                         # outcome class never changes
             sc = score_predictions(ch, gts, preds, cfg)
+            if r["state"] == "grey":                                             # R-03: the hub bug is fixed now
+                if sc["grey"]:
+                    continue
+                db.run("UPDATE eval_results SET state='ok', category=NULL, message='' WHERE id=?", (r["id"],))
+                repaired += 1
             _write_score(r["id"], ev, sc, counts)
             n += 1
-        _after_eval(ch["id"], ev["id"])
+        if repaired:
+            was_counted = ev["state"] in ("done", "partial")
+            db.run("UPDATE evals SET state='running' WHERE id=?", (ev["id"],))
+            finish_if_complete(ev["id"], bump=not was_counted)
+        else:
+            _after_eval(ch["id"], ev["id"])
     return {"rescored": n}
+
+
+# ------------------------------------------------------------------------------------------- re-judge latency (L-19)
+def rejudge_latency(challenge_id: int) -> dict:
+    """L-19 "Re-judge latency": after the teacher changed latency_ms / latency_q, judge the PAST live evals again from
+    the stored timings (no sandbox run), then rebuild every streak from those verdicts (T-01…T-07 rules).
+    Host-busy results (not_measured) and RED hangs keep their verdict. A result the re-time had rescued keeps
+    its stored (re-timed) p95 when the first timing is only borderline. Returns counts."""
+    ch = challenges.get(challenge_id)
+    s = challenges.settings_of(ch)
+    changed = 0
+    live = [dict(e) for e in db.all("SELECT * FROM evals WHERE challenge_id=? AND kind='live' AND state IN "
+                                    "('done','partial') ORDER BY number", (challenge_id,))]
+    for ev in live:
+        for r in db.all("SELECT * FROM eval_results WHERE eval_id=? AND state='ok' AND timings_blob IS NOT NULL AND "
+                        "latency_state IN ('pass','fail','retimed')", (ev["id"],)):
+            ms = [x for x in (get_json(r["timings_blob"]) or {}).get("ms", []) if x is not None]
+            p95 = latency.percentile(ms, s["latency_q"], warmup=warmup_for(len(ms)))
+            if p95 is None:
+                continue
+            kind = latency.classify(p95, s["latency_ms"])
+            if kind == "borderline":
+                best = min(p95, r["p95_ms"]) if r["p95_ms"] is not None else p95
+                new, p95 = ("retimed" if best <= s["latency_ms"] else "fail"), best
+            else:
+                new = kind
+            if new != r["latency_state"] or abs((r["p95_ms"] or 0) - p95) > 1e-9:
+                db.run("UPDATE eval_results SET latency_state=?, p95_ms=? WHERE id=?", (new, p95, r["id"]))
+                changed += new != r["latency_state"]
+    _rebuild_streaks(ch, live)
+    _after_board(challenge_id)
+    return {"changed": changed}
+
+
+def _rebuild_streaks(ch: dict, live: list[dict]) -> None:
+    from .scoring.latency import StreakState, update_streak
+    limit = challenges.settings_of(ch)["streak_len"]
+    states: dict[int, StreakState] = {}
+    last: dict[tuple, int] = {}
+    for ev in live:
+        for r in db.all("SELECT r.*, c.content_hash FROM eval_results r JOIN commits c ON c.id=r.commit_id WHERE "
+                        "r.eval_id=? AND r.excluded IS NULL ORDER BY r.entrant_id", (ev["id"],)):
+            if r["state"] == "ok":
+                obs = {"pass": "pass", "retimed": "pass", "fail": "fail"}.get(r["latency_state"], "not_measured")
+            elif r["state"] == "own_fail":
+                obs = "own_fail_hang" if r["category"] in ("timeout", "too_slow") else "own_fail_crash"
+            else:
+                continue
+            if not r["content_hash"]:
+                continue
+            key = r["entrant_id"]
+            st = update_streak(states.get(key, StreakState(content_hash=r["content_hash"])), obs, r["content_hash"])
+            states[key] = st
+            last[(key, r["content_hash"])] = (st.streak, ev["id"])
+    for (eid, chash), (count, ev_id) in last.items():
+        db.run("INSERT INTO streaks(entrant_id, content_hash, count, settled, last_eval_id, updated_at) VALUES(?,?,?,?,?,?)"
+               " ON CONFLICT(entrant_id, content_hash) DO UPDATE SET count=excluded.count, settled=excluded.settled,"
+               " last_eval_id=excluded.last_eval_id, updated_at=excluded.updated_at",
+               (eid, chash, count, 1 if count >= limit else 0, ev_id, clock.iso()))
+
+
+def _after_board(challenge_id: int) -> None:
+    try:
+        from . import board
+        board.build(challenge_id)
+    except Exception:
+        log.exception("board rebuild after re-judge")

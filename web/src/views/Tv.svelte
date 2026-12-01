@@ -64,7 +64,7 @@
   <header>
     <div class="col" style="gap:4px;min-width:0">
       <h1 class="ellipsis">{ch?.title ?? ''}</h1>
-      <div class="sub num">{t('board.eval')} #{ch?.evals_total ?? '–'} · {t('board.updated')} {fmtClock(store.lastAt)} · {t(`mode.${ch?.mode ?? 'individual'}`)}</div>
+      {#if b}<div class="sub num">{t('board.eval')} #{ch?.evals_total ?? '–'} · {t('board.updated')} {fmtClock(store.lastAt)} · {t(`mode.${ch?.mode ?? 'individual'}`)}</div>{/if}
     </div>
     <span class="spacer"></span>
     {#if banner}<div class="banner" transition:fade={{ duration: dur(200) }}><Icon name="check-check" size={26} />{t('tv.finished', { n: banner })}</div>{/if}
@@ -75,6 +75,9 @@
   </header>
 
   <div class="area" bind:this={area}>
+    {#if store.error && !b}
+      <div class="dead" role="alert"><Icon name="lock" size={40} /><h2>{t('tv.dead_title')}</h2><p>{t('tv.dead_body')}</p></div>
+    {/if}
     {#key page}
       <div class="page-rows" in:fade={{ duration: dur(320) }}>
         {#each shown as r (r.entrant.id)}
@@ -97,6 +100,8 @@
 <style>
   .tv { height: 100dvh; display: flex; flex-direction: column; padding: 28px clamp(20px, 3vw, 56px) 16px; gap: 14px; overflow: hidden; }
   header { display: flex; align-items: center; gap: 24px; } h1 { font-size: clamp(1.8rem, 3.2vw, 3rem); } .sub { color: var(--t2); font-size: clamp(1rem, 1.4vw, 1.4rem); }
+  .dead { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; color: var(--t2); padding: 24px; }
+  .dead h2 { font-size: clamp(1.4rem, 2.6vw, 2.2rem); color: var(--t1); } .dead p { font-size: clamp(1rem, 1.5vw, 1.3rem); max-width: 40ch; }
   .chip.big { height: 40px; padding: 0 18px; font-size: 1.1rem; }
   .banner { display: inline-flex; align-items: center; gap: 12px; padding: 10px 20px; border-radius: var(--radius-pill); background: var(--ok-bg); color: var(--ok); border: 1.5px solid var(--ok); font-weight: 650; font-size: 1.25rem; }
   .area { flex: 1; min-height: 0; position: relative; overflow: hidden; border-radius: var(--radius-lg); background: var(--glass); border: var(--border-w) solid var(--border); -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); }

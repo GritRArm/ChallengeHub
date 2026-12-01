@@ -95,8 +95,8 @@
               <div class="bm"><code>{b.sha.slice(0, 7)}</code><span class="ellipsis">{b.message || t('commit.no_message')}</span></div>
               <div class="ba">
                 <button class="btn sm" disabled={!!busy || !!inflight} onclick={() => check(b)} data-tip={t('model.check_tip')}><Icon name="shield-check" size={15} />{t('model.check')}</button>
-                <span data-tip={leaderBlock ? t('model.leader_only') : inflight ? t('model.in_progress') : active?.sha === b.sha ? t('model.already_active') : repo.daily_used >= repo.daily_limit ? t('model.daily_limit') : undefined}>
-                  <button class="btn sm primary" disabled={!!busy || !!inflight || leaderBlock || active?.sha === b.sha || repo.daily_used >= repo.daily_limit} onclick={() => (picking = b)}>{t('model.commit')}</button></span>
+                <span data-tip={repo.visibility_problem === 'make_repo_public' ? t('errors.repo_must_be_public') : leaderBlock ? t('model.leader_only') : inflight ? t('model.in_progress') : active?.sha === b.sha ? t('model.already_active') : repo.daily_used >= repo.daily_limit ? t('model.daily_limit') : undefined}>
+                  <button class="btn sm primary" disabled={!!busy || !!inflight || leaderBlock || active?.sha === b.sha || repo.daily_used >= repo.daily_limit || repo.visibility_problem === 'make_repo_public'} onclick={() => (picking = b)}>{t('model.commit')}</button></span>
               </div>
             </div>
           {/each}

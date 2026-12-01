@@ -10,6 +10,7 @@
   import type { ChallengeFull } from '../../lib/api/types';
   import { t } from '../../lib/i18n.svelte';
   import { link } from '../../lib/router.svelte';
+  import { session } from '../../lib/session.svelte';
   import { dayTime } from '../../lib/format';
 
   let list = $state<ChallengeFull[] | null>(null);
@@ -26,7 +27,8 @@
 </script>
 
 <div class="page">
-  <div class="page-head"><div class="col" style="gap:2px"><h1>{t('challenges.title')}</h1><span class="sub">{t('challenges.sub')}</span></div></div>
+  <div class="page-head"><div class="col" style="gap:2px"><h1>{t('challenges.title')}</h1><span class="sub">{t('challenges.sub')}</span></div>
+    {#if session.me?.role === 'teacher'}<span class="spacer"></span><a class="btn primary" href="/challenges/new" use:link><Icon name="plus" size={16} />{t('newch.title')}</a>{/if}</div>
   {#if err}<p class="banner">{err}</p>{/if}
   <div class="grid">
     {#if !list}

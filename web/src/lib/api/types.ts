@@ -133,6 +133,10 @@ export interface FinalRow {
   state: string;             // ok | own_fail | grey | no_model | queued | running
   category: string | null;
   rank: number | null;
+  /** Set when the teacher excluded this entrant from the final (F-08); the reason. */
+  excluded?: string | null;
+  /** F-17: this model is a copy of that entrant's model (placed below it, or left unranked). */
+  same_as?: number | null;
 }
 
 export interface BoardFinal {
@@ -166,10 +170,23 @@ export interface MyEvalRow {
   top: boolean;
   reason: string | null;
 }
+export interface MyFinal {
+  number: number;
+  /** True until the teacher finalizes: only the outcome class and category are known. */
+  hidden: boolean;
+  outcome: Outcome;
+  raw: number | null;
+  after: number | null;
+  reason: string | null;
+}
+
 export interface MyEvals {
   entrant: { id: number; name: string; repo: string };
   rows: MyEvalRow[];
+  final: MyFinal | null;
   window: { official: number | null; provisional: number | null; counted: number; min: number; rank: number | null; of: number };
+  /** E-04: about how many live evals are still due before the end (null when none are scheduled). */
+  left?: number | null;
 }
 
 export type Box = [number, number, number, number];
@@ -195,6 +212,13 @@ export interface EvalDetail {
   rank_in_eval: number | null;
   /** Final evals stay hidden for members until finalized: only the category and a rounded latency are shown. */
   hidden?: boolean;
+  kind: 'live' | 'final';
+  /** Set when a teacher, validator or (if allowed) classmate opens someone else's eval. */
+  entrant: { id: number; name: string } | null;
+  /** Newest live eval number on the board (disables "next" on the newest one). */
+  last: number | null;
+  /** False when the images of this eval are not shown (final pool not revealed, or the challenge hides them). */
+  images_shown: boolean;
   n_images: number;
   sha7: string;
   classes: { name: string; ap: number; tp: number; fp: number; fn: number }[];
@@ -238,7 +262,15 @@ export interface Channel {
   can_post: boolean;
   locked?: boolean;
   slow_mode_s?: number;
+  /** I am muted here (H-25) / the channel is archived (H-12) / how many messages are pinned. */
+  muted?: boolean;
+  frozen?: boolean;
+  pinned_count?: number;
 }
+/** An active mute of the channel's moderation list (GET /api/channels/{id}/mutes); `until` null = until lifted. */
+export interface ChatMute { id: number; user_id: number; scope: 'channel' | 'global'; until: string | null; reason: string; created_at: string }
+/** One older version of a message (GET /api/messages/{id}/history): kind is edit or delete. */
+export interface MsgHistory { body: string; changed_at: string; kind: string }
 export interface Message {
   id: number;
   channel: string;
@@ -263,7 +295,7 @@ export interface NeedsItem {
   title: string;
   detail: string;
   at: string;
-  /** href = open a page instead of calling the API. */
+  /** href = open a page instead of calling the API (`{slug}` = the challenge picked in the header). */
   actions: { id: string; label: string; primary?: boolean; danger?: boolean; href?: string }[];
 }
 
@@ -275,7 +307,7 @@ export interface Api {
   onBoard(slug: string, cb: (b: Board) => void): () => void;
   myEvals(slug: string): Promise<MyEvals>;
   commits(slug: string): Promise<Record<number, number[]>>;
-  evalDetail(slug: string, n: number): Promise<EvalDetail>;
+  evalDetail(slug: string, n: number, kind?: 'live' | 'final', entrant?: number): Promise<EvalDetail>;
   state(): Promise<AppState>;
   control(slug: string): Promise<ControlState>;
   /** changes: column fields (title, end_at, mode...) plus `settings: {key: value}`. 409 changed_reload = someone else saved first. */

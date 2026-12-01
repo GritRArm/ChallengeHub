@@ -325,6 +325,22 @@ def set_avatar(actor: dict, uid: int, blob: str | None) -> None:
         audit.log("user.avatar" if blob else "user.avatar_reset", actor=actor, object_kind="user", object_id=uid)
 
 
+def unlink_gogs(actor: dict, uid: int) -> dict:
+    """G-05: teacher clears a user's Gogs link; the uid can then be linked to another account.
+    Pending codes are cancelled. Entrants keep their repo links until the person links again."""
+    u = get(uid)
+    if u is None or u["status"] == "removed":
+        raise ApiError("not_found", 404)
+    with db.tx():
+        db.run("UPDATE users SET gogs_uid=NULL, gogs_user='', gogs_state='unlinked' WHERE id=?", (uid,))
+        db.run("UPDATE verify_codes SET state='replaced' WHERE subject_kind='user' AND subject_id=? AND state='active'",
+               (uid,))
+        audit.log("user.gogs_unlink", actor=actor, object_kind="user", object_id=uid,
+                  before={"gogs_uid": u["gogs_uid"], "gogs_user": u["gogs_user"], "gogs_state": u["gogs_state"]},
+                  after={"gogs_state": "unlinked"})
+    return get(uid)
+
+
 def update_self(u: dict, data: dict) -> dict:
     """Self-edit: nickname once per 7 days, prefs (P-29)."""
     upd: dict[str, Any] = {}

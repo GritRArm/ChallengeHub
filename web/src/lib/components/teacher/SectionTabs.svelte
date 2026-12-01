@@ -23,7 +23,8 @@
     ],
     validate: [
       { id: 'code', path: '', icon: 'file-code' }, { id: 'flags', path: '/flags', icon: 'flag' }, { id: 'notes', path: '/notes', icon: 'message-circle' },
-      { id: 'rerun', path: '/rerun', icon: 'refresh-cw' }, { id: 'ties', path: '/ties', icon: 'scale', teacher: true },
+      { id: 'rerun', path: '/rerun', icon: 'refresh-cw' }, { id: 'contribute', path: '/contribute', icon: 'image-plus' },
+      { id: 'ties', path: '/ties', icon: 'scale', teacher: true },
     ],
   };
   const tabs = $derived(TABS[area].filter((x) => !x.teacher || session.me?.role === 'teacher'));

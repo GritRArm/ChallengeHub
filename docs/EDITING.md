@@ -29,6 +29,13 @@ Error messages are the `errors.…` lines. Full details: `static/texts/README.md
 **Add a language:** copy `en.json` to `xx.json` (two-letter code), translate the right sides, then open the site with
 `?lang=xx`. Missing lines fall back to English.
 
+**If you break the file** (a missing quote or comma), the site still works: it shows the texts it was built with
+and a yellow banner at the top names the broken file. Fix the file and reload. Tip: paste the file into any JSON
+checker on the dev machine, or run `python -m json.tool static/texts/en.json`.
+
+**One text is not in these files:** the "This browser is not supported" page is written in `static/boot.js`,
+because a too-old browser never loads the texts. Edit it there (it is plain English inside quotes).
+
 ## 2. Change a font
 
 Fonts live in `static/fonts/` (`.woff2` files) and are listed in `static/fonts/fonts.css`.

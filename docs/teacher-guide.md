@@ -26,9 +26,13 @@ This is the day-to-day guide. Installing is in `docs/offline-install.md`. Changi
 
 ## Make a challenge
 
-1. **Challenges › New.** Give it a short name (for example `fruit-2026`) and a title.
-2. **Control panel › Period:** set the end time. **Entry:** pick individual or group mode. **Classes:** set
-   the class list in order; the index is the class id the models must output.
+1. **New challenge** (challenge switcher at the top › New challenge, or Challenges › New challenge).
+   Give it a title; the short name (for example `fruit-2026`) is made from it. Start **empty**, or
+   **copy** an earlier challenge: spec, classes, repo names and all settings are copied; dates, entrants,
+   groups, image pools and evals are not. Pick **individual** or **group** mode.
+2. **Control panel › About:** the spec text students read (Markdown), the **classes** one per line in
+   order (line 1 = class id 0; write `key = Name` for a display name) and the repo name. Classes lock
+   when the challenge opens. **Period:** set the end time.
 3. **Data › Upload** or **Data › Import** (a YOLO zip). Draw or fix boxes in the **labeling tool**, then
    **Review** each image. Only reviewed images can be used.
 4. **Data › Pools:** put images into **sample** (public, about 10), **live** (used by evals, at least
@@ -48,12 +52,29 @@ This is the day-to-day guide. Installing is in `docs/offline-install.md`. Changi
 - **Problems:** red cards are the student's own fault. Grey cards are not counted (server problems, or
   every model failed on the same image). The Health page shows the engine, Gogs, disk and clock.
 - **Validators' flags** show up in Home › Needs you. Open one, look at the evidence and decide.
-  To punish a commit: Entrants › Invalidate. To remove a student: Ban.
+  To punish a commit: **Data › Code** › pick the entrant › **Invalidate** on the commit — "not counted"
+  (an honest mistake: its evals leave the window) or "score 0" (cheating). The student is notified.
+  To remove a student: **Admin › Entrants › Ban**.
+- **A wrong eval** (for example a bad image slipped in): open it from the Board (click a card) ›
+  **Delete eval**, give a reason and type the short name. It leaves every window, the tie-break and the
+  streaks.
+- **After fixing labels** or changing scoring: Control panel › Status › **Re-score** (uses the stored
+  predictions; no model runs again). After changing the latency limit: **Re-judge latency**.
+- **Change the entry mode, or run the same challenge again:** Control panel › **Duplicate** (a new draft
+  with the same setup).
+- **Chat:** the shield menu in a channel's header locks the channel, sets slow mode or lists muted people.
+  On a message: **pin** it (everyone sees the Pinned list), see its **edit history**, or **mute** its author
+  (10 min, 1 hour, 1 day or until you lift it).
+- **Labeling faster:** on an image with no boxes yet, **Pre-label with a model** draws the baseline model's boxes.
+  They count only after a person checks and saves them. Keyboard: **N** starts a box, arrows move it,
+  Shift+arrows resize, 1–9 pick the class, Enter keeps it.
 
 ## The end
 
 1. At the end time the hub freezes commits and runs the **final eval** on the hidden final pool.
-2. **Final review:** check the results. In group mode, add **per-member adjustments** if needed.
+2. **Final review:** check the results on **Board › Final**. If a final run failed on the server, Finalize
+   is blocked: press **Re-run server faults** (same images), or **Exclude** that entrant with a reason.
+   In group mode, add **per-member adjustments** if needed.
 3. **Finalize.** If you allow it, students now see their final details and images.
    **Export CSV** gives the grades.
 

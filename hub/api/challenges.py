@@ -35,6 +35,15 @@ def create(request: Request):
     return ok({"challenge": challenges.public(ch, request.state.user)}, status=201)
 
 
+@api(auth="teacher")
+def duplicate(request: Request):
+    """POST /api/challenges/<slug>/duplicate {slug, title} — a new draft with this challenge's setup (GR-01)."""
+    src = load(request)
+    data = fields(body(request), ("slug", "title"), ("slug",))
+    ch = challenges.duplicate(request.state.user, src, slug=data["slug"], title=data.get("title", ""))
+    return ok({"challenge": challenges.public(ch, request.state.user)}, status=201)
+
+
 @api(auth="user")
 def one(request: Request):
     ch = load(request)
@@ -48,7 +57,9 @@ def one(request: Request):
     if not isinstance(rv, int):
         raise ApiError("missing_fields", 400, fields=["row_version"])
     ch2, diff = challenges.update(u, ch["id"], data, row_version=rv, ip=client_ip(request))
-    return ok({"challenge": challenges.public(ch2, u), "diff": diff})
+    warnings = ["needs_calibration"] if ch["state"] != "draft" and any(
+        d["key"] in ("cores", "memory_mb") for d in diff) else []                    # L-20
+    return ok({"challenge": challenges.public(ch2, u), "diff": diff, "warnings": warnings})
 
 
 def _action(fn_name: str):
@@ -86,6 +97,12 @@ def _action(fn_name: str):
                                 "r.state IN ('queued','running')", (ch["id"],), 0)
             if pending:
                 raise ApiError("final_pending", 409)                                  # F-14
+            from .. import evals
+            faults = [r for e in db.all("SELECT id FROM evals WHERE challenge_id=? AND kind='final' AND "
+                                        "state NOT IN ('superseded','deleted')", (ch["id"],))
+                      for r in evals.server_fault_results(e["id"])]
+            if faults:
+                raise ApiError("final_server_fault", 409, n=len(faults))              # F-08
             ch2 = challenges.transition(ch["id"], "finalized", actor=u, extra={"finalized_at": clock.iso()})
             if challenges.settings_of(ch2)["reveal_final_after"]:                     # F-19
                 from ..gt import store as gt_store
@@ -152,6 +169,7 @@ routes = [
     Route("/api/challenges", list_, methods=["GET"]),
     Route("/api/challenges", create, methods=["POST"]),
     Route("/api/challenges/{slug}", one, methods=["GET", "PATCH"]),
+    Route("/api/challenges/{slug}/duplicate", duplicate, methods=["POST"]),
     Route("/api/challenges/{slug}/open-check", open_check, methods=["GET"]),
     Route("/api/challenges/{slug}/announcement-draft", announcement_draft, methods=["GET"]),
     Route("/api/challenges/{slug}/announce", announce, methods=["POST"]),

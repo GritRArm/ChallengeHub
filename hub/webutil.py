@@ -16,6 +16,7 @@ import functools
 import inspect
 import json
 import logging
+import sqlite3
 import uuid
 from typing import Any, Iterable
 
@@ -23,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import security
+from . import disk, security
 
 log = logging.getLogger("chub.api")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
@@ -82,7 +83,33 @@ def _check(request: Request, auth: str | None) -> None:
 
 
 def _error(e: ApiError) -> JSONResponse:
-    return JSONResponse({"error": e.code, **e.extra}, status_code=e.status)
+    headers = {"Retry-After": str(int(e.extra["retry_after"]))} if "retry_after" in e.extra else None
+    return JSONResponse({"error": e.code, **e.extra}, status_code=e.status, headers=headers)
+
+
+NO_DISK_GUARD = ("/api/login", "/api/logout")          # sign-in must still work when the disk is almost full
+
+
+def _guard_disk(request: Request) -> None:
+    """O-35: below 1 GB free the hub is read-only: every write request gets 507."""
+    if request.method not in SAFE_METHODS and request.url.path not in NO_DISK_GUARD and disk.level() == "readonly":
+        raise ApiError("disk_full", 507)
+
+
+def require_upload_space() -> None:
+    """O-35: below 5 GB free no new uploads (images, zips, models)."""
+    if disk.level() != "ok":
+        raise ApiError("disk_low", 507)
+
+
+def db_error_to_api(e: sqlite3.OperationalError) -> ApiError | None:
+    """O-37 / O-35: SQLite 'locked' (busy timeout over) → 503 + Retry-After; SQLITE_FULL → 507."""
+    msg = str(e).lower()
+    if "locked" in msg or "busy" in msg:
+        return ApiError("db_busy", 503, retry_after=5)
+    if "full" in msg:
+        return ApiError("disk_full", 507)
+    return None
 
 
 def api(auth: str | None = "user"):
@@ -92,9 +119,17 @@ def api(auth: str | None = "user"):
             async def wrapper(request: Request):
                 try:
                     await run_in_threadpool(_check, request, auth)
+                    _guard_disk(request)
                     return await fn(request)
                 except ApiError as e:
                     return _error(e)
+                except sqlite3.OperationalError as e:
+                    mapped = db_error_to_api(e)
+                    if mapped is None:
+                        log.exception("%s %s", request.method, request.url.path)
+                        return JSONResponse({"error": "server_error"}, status_code=500)
+                    log.warning("%s %s: %s", request.method, request.url.path, e)
+                    return _error(mapped)
                 except Exception:
                     log.exception("%s %s", request.method, request.url.path)
                     return JSONResponse({"error": "server_error"}, status_code=500)
@@ -103,9 +138,17 @@ def api(auth: str | None = "user"):
             def wrapper(request: Request):
                 try:
                     _check(request, auth)
+                    _guard_disk(request)
                     return fn(request)
                 except ApiError as e:
                     return _error(e)
+                except sqlite3.OperationalError as e:
+                    mapped = db_error_to_api(e)
+                    if mapped is None:
+                        log.exception("%s %s", request.method, request.url.path)
+                        return JSONResponse({"error": "server_error"}, status_code=500)
+                    log.warning("%s %s: %s", request.method, request.url.path, e)
+                    return _error(mapped)
                 except Exception:
                     log.exception("%s %s", request.method, request.url.path)
                     return JSONResponse({"error": "server_error"}, status_code=500)
@@ -135,6 +178,8 @@ def parse_body(raw: bytes, limit: int = 1_000_000) -> dict:
 
 def raw_body(request: Request, limit: int) -> bytes:
     import anyio.from_thread
+    if limit > 1_000_000:                                  # a model/zip upload, not an avatar
+        require_upload_space()
     raw = anyio.from_thread.run(request.body)
     if len(raw) > limit:
         raise ApiError("too_large", 413)

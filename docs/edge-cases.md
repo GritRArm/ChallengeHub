@@ -398,7 +398,7 @@ UI Playwright.
 | F-16 | Equal final scores | Window breaks the tie, then a shared rank. | U |
 | F-17 | Copies in the final | Groups as they stood at the end time. | U |
 | F-18 | Settings changed after end | Scoring settings: re-score from stored predictions. Runtime settings: nothing re-run. | U |
-| F-19 | Reveal | After finalize, if the flag is on. Images marked revealed. | E |
+| F-19 | Reveal | After finalize, entrant members (and validators) see their final score and per-class results. The final pool's images, GT and logs only if the reveal flag is on; those images are marked revealed. | E |
 | F-20 | Class missing from the final pool | Warning at open. Left out of the final mAP. | U |
 | F-21 | No final results at all | Finalize allowed, with an empty ranking. | U |
 

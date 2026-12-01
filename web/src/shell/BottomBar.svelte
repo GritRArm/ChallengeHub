@@ -16,13 +16,13 @@
   const items = $derived([
     { id: 'home', href: '/', icon: 'house', on: name === 'home' },
     { id: 'board', href: `/c/${slug}/board`, icon: 'trophy', on: name === 'board' },
-    { id: 'evals', href: `/c/${slug}/evals`, icon: 'list-checks', on: name === 'evals' || name === 'eval' },
+    ...(role === 'student' ? [{ id: 'evals', href: `/c/${slug}/evals`, icon: 'list-checks', on: name === 'evals' || name === 'eval' }] : []),
   ]);
   const mode = $derived(session.challenges.find((c) => c.slug === slug)?.mode);
   const more = $derived([
     ...(role === 'student' ? [{ id: 'model', href: `/c/${slug}/model`, icon: 'git-commit-horizontal' }, { id: 'kit', href: `/c/${slug}/kit`, icon: 'download' }] : []),
     ...(role === 'student' && mode === 'group' ? [{ id: 'group', href: `/c/${slug}/group`, icon: 'users' }] : []),
-    ...(role !== 'student' ? [{ id: 'data', href: `/c/${slug}/data`, icon: 'database' }] : []),
+    ...(role !== 'student' ? [{ id: 'data', href: role === 'teacher' ? `/c/${slug}/data` : `/c/${slug}/validate`, icon: 'database' }] : []),
     ...(role === 'teacher' ? [{ id: 'groups', href: `/c/${slug}/groups`, icon: 'users' }, { id: 'admin', href: `/c/${slug}/control`, icon: 'settings' }] : []),
     { id: 'challenges', href: '/challenges', icon: 'list-checks' },
     { id: 'appearance', href: '/settings/appearance', icon: 'palette' },

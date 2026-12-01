@@ -33,6 +33,7 @@
   async function leave() { busy = true; err = ''; leaving = false; try { await real.leave(slug); toast(t('challenge.left_toast')); await load(); } catch (e) { err = (e as Error).message; } finally { busy = false; } }
 
   const s = $derived(ch?.settings ?? {});
+  const finished = $derived(!!ch && ['ending', 'final_running', 'final_review', 'finalized', 'archived'].includes(ch.state));
   const joinable = $derived(!!ch && ['open', 'paused', 'scheduled'].includes(ch.state) && s.join_open !== false);
   const tiles = $derived(ch ? [
     { k: 'interval', v: s.interval_min, u: t('unit.min') }, { k: 'images', v: s.n_images, u: t('unit.img') }, { k: 'window', v: s.window_k, u: t('unit.evals') },
@@ -62,6 +63,17 @@
           <a class="btn" href="/c/{slug}/kit" use:link><Icon name="download" size={16} />{t('nav.kit')}</a>
           {#if ch.mode === 'individual'}<button class="btn ghost" disabled={busy} onclick={() => (leaving = true)}>{t('challenge.leave')}</button>{/if}
         </div>
+      {:else if !student}
+        <div class="st"><span class="ic ok"><Icon name={session.me?.role === 'teacher' ? 'settings' : 'shield-check'} size={20} /></span>
+          <div><b>{session.me?.role === 'teacher' ? t('challenge.staff_teacher') : t('challenge.staff_validator')}</b><p class="muted small">{t('challenge.staff_hint')}</p></div></div>
+        <div class="acts">
+          {#if session.me?.role === 'teacher'}<a class="btn primary" href="/c/{slug}/control" use:link><Icon name="settings" size={16} />{t('control.title')}</a>
+          {:else}<a class="btn primary" href="/c/{slug}/validate" use:link><Icon name="shield-check" size={16} />{t('home.desk')}</a>{/if}
+          <a class="btn" href="/c/{slug}/board" use:link><Icon name="trophy" size={16} />{t('nav.board')}</a>
+        </div>
+      {:else if finished}
+        <div class="st"><span class="ic"><Icon name="flag" size={20} /></span><div><b>{t('challenge.ended')}</b><p class="muted small">{t('challenge.ended_hint')}</p></div></div>
+        <div class="acts"><a class="btn primary" href="/c/{slug}/board" use:link><Icon name="trophy" size={16} />{t('nav.board')}</a></div>
       {:else}
         <div class="st"><span class="ic"><Icon name="users" size={20} /></span><div><b>{t('challenge.not_joined')}</b><p class="muted small">{ch.mode === 'group' ? t('challenge.group_hint') : joinable ? t('challenge.join_hint') : t('challenge.join_closed')}</p></div></div>
         <div class="acts">

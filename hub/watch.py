@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import clock, db
+from . import audit, clock, db
 from . import fetch as F
 from . import gogs as G
 
@@ -209,12 +209,14 @@ class Watcher:
                 except Exception as e:           # never let one repo stop the poll
                     out = RepoOutcome(r, clock.iso(), ok=False, error=f"internal:{type(e).__name__}", state="")
                 res.outcomes.append(out)
-                try:
-                    self._apply(out, poll_id, res)
-                except Exception as e:
-                    out.ok, out.error = False, f"db:{type(e).__name__}"
-                if not out.ok:
-                    res.errors += 1
+        self._mass_owner_check(res)                 # G-31: decide BEFORE anyone is marked broken
+        for out in res.outcomes:
+            try:
+                self._apply(out, poll_id, res)
+            except Exception as e:
+                out.ok, out.error = False, f"db:{type(e).__name__}"
+            if not out.ok:
+                res.errors += 1
         gone_all = res.errors and res.errors == res.repos and res.repos > 0 and all(
             o.error in ("gogs_unreachable",) for o in res.outcomes)
         if gone_all:                              # every repo failed because Gogs went away mid-poll
@@ -224,6 +226,27 @@ class Watcher:
         res.note = "; ".join(x for x in (res.note, "gogs_unreachable" if gone_all else "") if x)
         self._finish(res)
         return res
+
+    MASS_MISMATCH = 0.2                             # G-31: more than 20 % of owner ids differ in one poll
+
+    def _mass_owner_check(self, res: PollResult) -> None:
+        """G-31: Gogs was probably reinstalled and its ids reset. When more than 20 % of the checked owners
+        mismatch in one poll nobody is marked broken or flagged; one teacher alert is kept instead
+        (setting `gogs.ids_reset` = {kind, at, mismatched, checked}). A clean poll clears it."""
+        checked = [o for o in res.outcomes if o.info is not None and o.repo.owner_id]
+        bad = [o for o in checked if o.error == "owner_changed"]
+        if checked and len(bad) > self.MASS_MISMATCH * len(checked):
+            for o in bad:
+                o.error, o.state, o.flag_kinds = "owner_ids_reset", "", []
+            first = db.get_setting("gogs.ids_reset") is None
+            db.set_setting("gogs.ids_reset", {"kind": "gogs_ids_reset", "at": clock.iso(), "mismatched": len(bad),
+                                              "checked": len(checked)})
+            if first:
+                audit.log("gogs.ids_reset", object_kind="config", object_id="gogs",
+                          after={"mismatched": len(bad), "checked": len(checked)})
+            res.note = "; ".join(x for x in (res.note, "owner_ids_reset") if x)
+        elif not bad and db.get_setting("gogs.ids_reset") is not None:
+            db.set_setting("gogs.ids_reset", None)
 
     def _fail(self, res: PollResult, note: str, state: str, detail: str = "") -> PollResult:
         self.failures += 1

@@ -117,11 +117,16 @@ def check_link(subject_kind: str, subject: dict) -> dict:
     with db.tx():
         db.run("UPDATE verify_codes SET state='used' WHERE id=?", (row["id"],))
         if subject_kind == "user":
+            if db.one("SELECT 1 FROM users WHERE gogs_uid=? AND id<>?", (row["gogs_id"], subject["id"])):
+                raise ApiError("gogs_uid_taken", 409)                               # G-05: another account won the race
             db.run("UPDATE users SET gogs_state='verified', gogs_uid=?, gogs_user=? WHERE id=?",
                    (row["gogs_id"], row["gogs_name"], subject["id"]))
             db.run("UPDATE entrants SET repo_owner_id=?, repo_owner_name=? WHERE user_id=? AND kind='user'",
                    (row["gogs_id"], row["gogs_name"], subject["id"]))
         else:
+            if db.one("SELECT 1 FROM groups WHERE org_uid=? AND challenge_id=? AND id<>?",
+                      (row["gogs_id"], subject["challenge_id"], subject["id"])):
+                raise ApiError("org_taken", 409)                                    # GR-19: another group won the race
             db.run("UPDATE groups SET org_state='verified', org_uid=?, org_name=? WHERE id=?",
                    (row["gogs_id"], row["gogs_name"], subject["id"]))
             db.run("UPDATE entrants SET repo_owner_id=?, repo_owner_name=? WHERE group_id=?",
@@ -139,13 +144,18 @@ def _local_day(ch: dict) -> str:
     return dt.datetime.fromtimestamp(clock.ts(), tz(site_timezone(cfg()))).strftime("%Y-%m-%d")
 
 
+def not_enrolled_error(ch: dict) -> ApiError:
+    """GR-04: in a group-mode challenge a student without a group is told to ask the teacher."""
+    return ApiError("not_in_group" if ch["mode"] == "group" else "not_enrolled", 403)
+
+
 def can_commit(user: dict, ch: dict) -> dict:
     """C-01 + GR-12: returns the entrant or raises the specific reason."""
     if user["status"] != "active" or user["role"] not in ("student", "teacher"):
         raise ApiError("students_only", 403)
     e = entrants.for_user(ch["id"], user["id"])
     if e is None:
-        raise ApiError("not_enrolled", 403)
+        raise not_enrolled_error(ch)
     if e["status"] not in ("active", "test"):
         raise ApiError(f"entrant_{e['status']}", 403)
     s = challenges.settings_of(ch)
@@ -285,11 +295,16 @@ def commit_job(payload: dict, job: jobs.Job) -> dict:
         _set(cid, state="rejected", reason_code=rej.reason_code, reason_detail=f"{rej.path}: {rej.detail}"[:500],
              ended_at=clock.iso())
         return {"rejected": rej.reason_code}
+    if ch["visibility"] == "public" and res.repo is not None and res.repo.private:
+        # G-21: the public track shows everyone's code, so a private repo cannot be committed (fresh info from the fetch)
+        _set(cid, state="rejected", reason_code="repo_must_be_public", reason_detail="", ended_at=clock.iso())
+        return {"rejected": "repo_must_be_public"}
     _set(cid, state="checking", files=db.dumps(res.files), model_hash=res.model_hash, content_hash=res.content_hash,
          message=getattr(res, "message", "") or "")
     if res.flags and "fork" in res.flags:
         db.insert("INSERT INTO flags(challenge_id, entrant_id, commit_id, kind, detail, created_at) VALUES(?,?,?,?,?,?)",
                   (ch["id"], e["id"], cid, "fork", "repo is a fork", clock.iso()))               # G-19
+    _flag_seen_elsewhere(e, c, res.model_hash, ch)
     _set(cid, state="load_test")
     problem = load_test(ch, res.snapshot_dir)
     if problem:
@@ -297,6 +312,28 @@ def commit_job(payload: dict, job: jobs.Job) -> dict:
         return {"rejected": problem[0]}
     activate(cid, counted=True)
     return {"active": True}
+
+
+def _flag_seen_elsewhere(e: dict, c: dict, model_hash: str | None, ch: dict) -> None:
+    """C-38: the SHA (or its model) was first seen in ANOTHER entrant's repo before it showed up in this one.
+    The commit stays allowed; the teacher gets a flag."""
+    rows = db.all("SELECT m.seq, m.repo_id, m.sha, m.model_hash FROM model_first_seen m WHERE m.repo_id IS NOT ? AND "
+                  "(m.sha=? OR (? IS NOT NULL AND m.model_hash=?)) AND EXISTS (SELECT 1 FROM entrants x WHERE "
+                  "x.repo_id=m.repo_id AND x.id<>? AND x.kind<>'baseline' AND x.status<>'test') ORDER BY m.seq",
+                  (e["repo_id"], c["sha"], model_hash, model_hash, e["id"]))
+    if not rows:
+        return
+    own = db.scalar("SELECT min(seq) FROM model_first_seen WHERE repo_id=? AND (sha=? OR model_hash=?)",
+                    (e["repo_id"], c["sha"], model_hash or "")) if e["repo_id"] else None
+    if own is not None and own < rows[0]["seq"]:
+        return                                                                       # this entrant showed it first
+    first = rows[0]
+    other = db.one("SELECT id FROM entrants WHERE repo_id=? AND id<>? AND kind<>'baseline' AND status<>'test' "
+                   "ORDER BY id LIMIT 1", (first["repo_id"], e["id"]))
+    db.insert("INSERT INTO flags(challenge_id, entrant_id, commit_id, kind, detail, created_at) VALUES(?,?,?,?,?,?)",
+              (ch["id"], e["id"], c["id"], "seen_elsewhere",
+               db.dumps({"sha": c["sha"], "model_hash": model_hash, "first_seen_repo_id": first["repo_id"],
+                         "first_seen_entrant_id": other["id"] if other else None}), clock.iso()))
 
 
 def load_test(ch: dict, snapshot_dir: Path) -> tuple[str, str] | None:
@@ -317,7 +354,18 @@ def load_test(ch: dict, snapshot_dir: Path) -> tuple[str, str] | None:
         return None
     if r.outcome == "grey":
         raise RuntimeError(f"sandbox server problem during load test: {r.message}")   # retried by the job queue
+    if r.category == "import_error":
+        mod = _missing_module(r.log_tail)
+        if mod:
+            return ("load_import_error", f"module={mod}")                            # C-31: the UI names the package
     return (f"load_{r.category}", r.message)
+
+
+def _missing_module(log_tail: str) -> str | None:
+    """C-31: 'No module named 'ultralytics.utils'' -> 'ultralytics' (top-level package only, plain word)."""
+    import re
+    m = re.search(r"No module named ['\"]([A-Za-z0-9_.]{1,64})['\"]", log_tail or "")
+    return m.group(1).split(".")[0] if m else None
 
 
 def activate(cid: int, *, counted: bool) -> dict:
@@ -432,9 +480,59 @@ def invalidate(actor: dict, cid: int, reason: str, policy: str) -> dict:
                           "created_at) VALUES(?,?,?,?,?,1,?)", (r["id"], 0, "{}", 0.0, 0.0, clock.iso()))
         audit.log("commit.invalidate", actor=actor, object_kind="commit", object_id=cid,
                   challenge_id=c["challenge_id"], reason=reason, after={"policy": policy})
-    from . import board
+    from . import board, notify
     board.build(c["challenge_id"])
+    e = entrants.get(c["entrant_id"])
+    ch = challenges.get(c["challenge_id"])
+    for uid in entrants.member_ids(e) if e else []:                                # C-40: tell the entrant why
+        notify.notify(uid, "commit_invalidated", {"challenge": ch["slug"], "title": ch["title"],
+                                                  "sha7": c["sha"][:7], "policy": policy, "reason": reason[:200]})
     return dict(db.one("SELECT * FROM commits WHERE id=?", (cid,)))
+
+
+def relink_all(actor: dict) -> dict:
+    """G-31 "Re-link all": after Gogs was reinstalled every numeric id changed. Look every linked account, group
+    organization and entrant repo up again BY NAME and store the new ids. The teacher decides (password re-entry)
+    that the same name still belongs to the same person. Names that no longer exist are listed, never guessed."""
+    from . import gogs
+    cl = client()
+    out = {"users": {"ok": 0, "missing": []}, "groups": {"ok": 0, "missing": []}, "repos": {"ok": 0, "missing": []}}
+    try:
+        for u in db.all("SELECT id, gogs_user FROM users WHERE gogs_state IN ('verified','broken') AND gogs_user<>''"):
+            try:
+                o = cl.resolve_owner(u["gogs_user"])
+                if o.kind != "user":
+                    raise gogs.NotFound(u["gogs_user"])
+                db.run("UPDATE users SET gogs_uid=NULL WHERE gogs_uid=? AND id<>?", (o.id, u["id"]))   # unique: free a stale holder
+                db.run("UPDATE users SET gogs_uid=?, gogs_user=?, gogs_state='verified' WHERE id=?", (o.id, o.name, u["id"]))
+                out["users"]["ok"] += 1
+            except gogs.NotFound:
+                out["users"]["missing"].append(u["gogs_user"])
+        for g in db.all("SELECT id, org_name FROM groups WHERE org_state IN ('verified','broken') AND org_name<>''"):
+            try:
+                o = cl.resolve_owner(g["org_name"])
+                if o.kind != "org":
+                    raise gogs.NotFound(g["org_name"])
+                db.run("UPDATE groups SET org_uid=?, org_name=?, org_state='verified' WHERE id=?", (o.id, o.name, g["id"]))
+                out["groups"]["ok"] += 1
+            except gogs.NotFound:
+                out["groups"]["missing"].append(g["org_name"])
+        for e in db.all("SELECT e.id, e.repo_owner_name, COALESCE(NULLIF(e.repo_name,''), c.repo_name) AS repo "
+                        "FROM entrants e JOIN challenges c ON c.id=e.challenge_id WHERE e.repo_owner_name<>'' AND "
+                        "e.status IN ('active','test') AND c.state NOT IN ('finalized','archived')"):
+            try:
+                info = cl.get_repo(e["repo_owner_name"], e["repo"])
+                db.run("UPDATE entrants SET repo_id=?, repo_owner_id=?, repo_private=?, repo_state='ok' WHERE id=?",
+                       (info.id, info.owner_id, int(info.private), e["id"]))
+                out["repos"]["ok"] += 1
+            except gogs.NotFound:
+                out["repos"]["missing"].append(f"{e['repo_owner_name']}/{e['repo']}")
+    except gogs.GogsError as ex:
+        raise ApiError("gogs_unreachable", 503, detail=type(ex).__name__)
+    db.set_setting("gogs.ids_reset", None)
+    audit.log("gogs.relink_all", actor=actor, object_kind="site", after={k: {"ok": v["ok"], "missing": len(v["missing"])}
+                                                                        for k, v in out.items()})
+    return out
 
 
 def preflight(user: dict, ch: dict, sha: str) -> int:
@@ -442,7 +540,7 @@ def preflight(user: dict, ch: dict, sha: str) -> int:
     from . import security
     e = entrants.for_user(ch["id"], user["id"])
     if e is None:
-        raise ApiError("not_enrolled", 403)
+        raise not_enrolled_error(ch)
     if security.rate_limited(f"preflight:{e['id']}", 1, 60, record=False):
         raise ApiError("cooldown", 429, seconds=60)
     security.hit(f"preflight:{e['id']}")
@@ -495,5 +593,6 @@ def preflight_job(payload: dict, job: jobs.Job) -> dict:
                        "conf_missing": parsed.conf_missing if parsed else 0,
                        "url": f"/api/sample-image/{ch['slug']}/{len(images)}"})
     return {"ok": r.outcome == "ok", "stage": "run", "outcome": r.outcome, "category": r.category,
-            "message": r.message, "log": r.log_tail[-20000:], "init_ms": r.init_ms, "images": images,
+            "message": r.message, "module": _missing_module(r.log_tail) if r.category == "import_error" else None,
+            "log": r.log_tail[-20000:], "init_ms": r.init_ms, "images": images,
             "warnings": [w.__dict__ for w in res.warnings], "model_hash": res.model_hash}

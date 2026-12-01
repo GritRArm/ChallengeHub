@@ -41,6 +41,21 @@ def mine(request: Request):
     return ok(out)
 
 
+def _filter_mismatch(e: dict, s: dict) -> bool:
+    """E-05: a member who no longer matches the join filter (it changed after they joined) stays; the teacher sees it."""
+    if e["kind"] == "user":
+        ids = [e["user_id"]]
+    elif e["kind"] == "group":
+        ids = entrants.member_ids(e)
+    else:
+        return False
+    for uid in ids:
+        u = users.get(uid)
+        if u is not None and not entrants._filter_ok(u, s):
+            return True
+    return False
+
+
 @api(auth="staff")
 def list_(request: Request):
     ch = load(request)
@@ -51,7 +66,7 @@ def list_(request: Request):
         e = dict(r)
         d = entrants.display(e, request.state.user, s["names"])
         d.update(status=e["status"], status_reason=e["status_reason"], repo_state=e["repo_state"],
-                 joined_at=e["joined_at"])
+                 joined_at=e["joined_at"], filter_mismatch=_filter_mismatch(e, s))
         out.append(d)
     return ok({"entrants": out})
 
