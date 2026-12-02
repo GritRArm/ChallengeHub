@@ -400,7 +400,9 @@ class _Session:
             if self.on_image:
                 self.on_image(i, out)
             n_done = i + 1
-            if lim.latency_limit_ms and n_done == lim.early_stop_after:
+            # R-10: the early stop only saves time, so it needs images still to come (with N = 20 it would throw away
+            # a finished run); the last image leaves the verdict to the normal latency gate (score kept)
+            if lim.latency_limit_ms and n_done == lim.early_stop_after and n_done < total:
                 p90 = _percentile(times, 0.90)
                 if p90 is not None and p90 > lim.early_stop_factor * lim.latency_limit_ms:
                     self._terminate()

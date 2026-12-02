@@ -1,0 +1,37 @@
+// Challenge life cycle (docs/plan.md Appendix B). Solid = in the plan; dashed = also allowed by the code.
+digraph challenge {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.6; ranksep=0.55;
+  node [width=1.5];
+  draft     [label="draft"];
+  scheduled [label="scheduled"];
+  open      [label="open", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  paused    [label="paused"];
+  ending    [label="ending"];
+  final_running [label="final running"];
+  final_review  [label="final review"];
+  finalized [label="finalized", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  archived  [label="archived"];
+
+  draft -> scheduled [label="Open, start time\nis in the future"];
+  scheduled -> open  [label="start time"];
+  draft -> open      [label="Open, start now", style=dashed];
+  open -> paused     [label="Pause"];
+  paused -> open     [label="Resume"];
+  open -> draft      [label="back to draft\n(only while no commits)", constraint=false];
+  open -> ending     [label="end time, or Stop now"];
+  paused -> ending   [label="end time passes"];
+  ending -> final_running [label="running eval done,\nfinal eval created"];
+  final_running -> final_review [label="final eval finished"];
+  final_review -> finalized [label="Finalize"];
+  finalized -> archived [label="Archive"];
+  finalized -> final_review [label="un-finalize", constraint=false];
+  ending -> open [label="Re-open (new end time)", constraint=false, color="#0F766E", fontcolor="#0F766E"];
+  final_running -> open [constraint=false, color="#0F766E", fontcolor="#0F766E"];
+  final_review -> open [constraint=false, color="#0F766E", fontcolor="#0F766E"];
+
+  note [shape=note, fillcolor="white", fontsize=11.5, label="Never allowed: ended -> paused, finalized -> open in one step,\nback to draft once there are commits, editing the start after scheduled.\nSolid arrows: Appendix B of the plan. Dashed: also allowed by the code\n(also scheduled -> ending when Stop now is pressed or the end time passes before the start)."];
+  archived -> note [style=invis];
+}

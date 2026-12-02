@@ -28,6 +28,7 @@
   let temp = $state<null | { u: any; pw: string }>(null);
   let counts = $state({ pending: 0 });
   let roleFor = $state<Record<number, string>>({});
+  let picked = false;                                   // the teacher clicked a tab: keep their choice
 
   async function load() {
     err = '';
@@ -36,6 +37,8 @@
       const r = await tapi.get(`/api/users?${qs}`);
       users = r.users;
       if (filter === 'pending') counts.pending = r.users.length;
+      // nobody waiting: open on Active instead of an empty list (rehearsal finding), unless the teacher chose a tab
+      if (filter === 'pending' && !r.users.length && !picked && !q.trim()) filter = 'active';
     } catch (e) { err = errText(e); users = []; }
   }
   $effect(() => { void filter; void q; untrack(() => { void load(); }); });
@@ -60,7 +63,7 @@
   <div class="t-bar">
     <div class="seg" role="tablist" aria-label={tt('users.filter')}>
       {#each ['pending', 'active', 'disabled', 'rejected', 'all'] as s (s)}
-        <button role="tab" aria-selected={filter === s} onclick={() => (filter = s)}>{tt(`users.f.${s}`)}{#if s === 'pending' && counts.pending}<span class="chip wait nn num">{counts.pending}</span>{/if}</button>
+        <button role="tab" aria-selected={filter === s} onclick={() => { picked = true; filter = s; }}>{tt(`users.f.${s}`)}{#if s === 'pending' && counts.pending}<span class="chip wait nn num">{counts.pending}</span>{/if}</button>
       {/each}
     </div>
     <input class="input grow" type="search" placeholder={tt('users.search')} bind:value={q} aria-label={tt('users.search')} />

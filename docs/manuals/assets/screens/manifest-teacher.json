@@ -1,0 +1,272 @@
+{
+  "admin-audit.png": {
+    "shows": "Admin > Audit log",
+    "how": "demo copy, taken before any change of this session; the row 'Config changed outside site: server.port 8090 -> 8097' comes from serving the copy on port 8097",
+    "size": "1440x900"
+  },
+  "admin-classes.png": {
+    "shows": "Admin > Classes: add a year and class, switch classes on or off",
+    "how": "demo copy",
+    "size": "1440x900"
+  },
+  "admin-entrants.png": {
+    "shows": "Admin > Entrants, scrolled to the end of the list: baseline, test entry and the banned student, with Manage",
+    "how": "demo copy, challenge Fruit Detect 2026; page scrolled to the bottom",
+    "size": "1440x900"
+  },
+  "admin-gogs-refused.png": {
+    "shows": "Admin > Gogs after saving a wrong bot token: the warning that Gogs refused the token",
+    "how": "fresh hub + real Gogs 0.14.4 container; saved a made-up token with the teacher password; shows the hub's test result",
+    "size": "1440x900"
+  },
+  "admin-gogs.png": {
+    "shows": "Admin > Gogs, connected: address, bot user, write-only token (only its last four characters are hinted)",
+    "how": "fresh hub + real Gogs 0.14.4 container; saved the challenge-bot token of the throw-away container (deleted after the run)",
+    "size": "1440x900"
+  },
+  "admin-health.png": {
+    "shows": "Admin > Health: engine, sandbox, Gogs, disk, clock, jobs, audit chain, calibrate, backups",
+    "how": "demo copy",
+    "size": "1440x900"
+  },
+  "admin-people-menu.png": {
+    "shows": "A person's Manage menu: reset password, change role, unlink Gogs, disable, remove",
+    "how": "demo copy, Active tab, Manage clicked on the row of Priya",
+    "size": "1440x900"
+  },
+  "admin-people-pending.png": {
+    "shows": "People, Waiting tab: sign-ups with the role select, Approve and Reject",
+    "how": "demo copy; the demo has three waiting sign-ups",
+    "size": "1440x900"
+  },
+  "admin-people.png": {
+    "shows": "Admin > People, Active tab: every active account with Gogs, role and Manage",
+    "how": "demo copy",
+    "size": "1440x900"
+  },
+  "admin-site.png": {
+    "shows": "Admin > Site settings",
+    "how": "demo copy",
+    "size": "1440x900"
+  },
+  "admin-temp-password.png": {
+    "shows": "The temporary password shown once after a reset",
+    "how": "demo copy; reset the password of the demo student Ben (a throw-away password of a throw-away copy)",
+    "size": "1440x900"
+  },
+  "board-card-hover.png": {
+    "shows": "Hovering a red card (own fault): the tip with the eval number, the reason and the image where it failed",
+    "how": "demo copy, row of Ravi, mouse over a red card",
+    "size": "1440x900"
+  },
+  "board-chart.png": {
+    "shows": "Board > Chart: score over evals per entrant with the commit lines",
+    "how": "demo copy, Fruit Detect 2026 > Board > Chart tab",
+    "size": "1440x900"
+  },
+  "board-chips.png": {
+    "shows": "Rows with chips below the ranked list: Too slow (excluded for latency), Banned, the baseline and the teacher test entry; they have no rank",
+    "how": "demo copy, Fruit Detect 2026 > Board scrolled to the end (teacher-only rows included)",
+    "size": "1440x900"
+  },
+  "board-final.png": {
+    "shows": "Board > Final ranking of the finalized challenge Starter Round: final eval, window and total (blend)",
+    "how": "demo copy, the demo's finalized challenge Starter Round (groups)",
+    "size": "1440x900"
+  },
+  "board-legend.png": {
+    "shows": "The legend bar (card colours, latency dots, how to read a card, Newest / Oldest) with the header row and the first two rows",
+    "how": "demo copy, Fruit Detect 2026 > Board; region 1440x300 at the top of the legend (the legend is a bar of the page)",
+    "size": "1440x420"
+  },
+  "board-phone.png": {
+    "shows": "The board on a phone (390x844, scale 2)",
+    "how": "demo copy, Fruit Detect 2026 > Board, phone viewport",
+    "size": "780x1688"
+  },
+  "board.png": {
+    "shows": "The board (teacher view): header with countdown, legend, eval header row, ranked rows with eval cards",
+    "how": "demo copy, Fruit Detect 2026 > Board",
+    "size": "1440x900"
+  },
+  "control-advanced.png": {
+    "shows": "Control > Advanced with the Scoring group open",
+    "how": "demo copy, Fruit Detect 2026, Advanced > Scoring clicked and scrolled into view",
+    "size": "1440x900"
+  },
+  "control-announce.png": {
+    "shows": "The announcement composer, pre-filled from the change: audience chips, text, preview, Skip and Post",
+    "how": "demo copy; after Apply on the review dialog",
+    "size": "1440x900"
+  },
+  "control-checklist.png": {
+    "shows": "The setup checklist of a draft with red and orange items and a Fix link on each; Open is disabled until the red items are fixed",
+    "how": "demo copy, draft challenge Spring 2027 (no images in its pools)",
+    "size": "1440x900"
+  },
+  "control-confirm-stop.png": {
+    "shows": "Stop now: the dialog asks for the challenge short name (fruit-2026) before it ends the challenge",
+    "how": "demo copy; Stop now... clicked, nothing typed or confirmed",
+    "size": "1440x900"
+  },
+  "control-overview.png": {
+    "shows": "Control: status card with the lifecycle buttons, Everyday settings and the setup checklist, Advanced below",
+    "how": "demo copy, running challenge Fruit Detect 2026",
+    "size": "1440x900"
+  },
+  "control-review.png": {
+    "shows": "Review changes: every changed setting with old and new value before it is saved",
+    "how": "demo copy; Save & announce clicked",
+    "size": "1440x900"
+  },
+  "control-savebar.png": {
+    "shows": "A changed setting (Eval every 10 -> 15 min): the save bar at the bottom with Undo and Save & announce",
+    "how": "demo copy, Fruit Detect 2026, Eval every changed to 15, not saved yet",
+    "size": "1440x900"
+  },
+  "control-tools.png": {
+    "shows": "Control > More tools: links to entrants, code, flags, ties, notes, re-run, export, grades CSV and the school pages",
+    "how": "demo copy, Fruit Detect 2026, scrolled to the end of Control",
+    "size": "1440x900"
+  },
+  "control-tv-link.png": {
+    "shows": "The Show on TV dialog with the read-only link (copy, open, replace, revoke)",
+    "how": "demo copy; Show on TV, link created (the key belongs to the throw-away copy)",
+    "size": "1440x900"
+  },
+  "data-export.png": {
+    "shows": "The YOLO export page",
+    "how": "demo copy, challenge Fruit Detect 2026",
+    "size": "1440x900"
+  },
+  "eval-detail.png": {
+    "shows": "One eval: score tiles, per-class AP, latency and logs",
+    "how": "demo copy, Aiko, first row of My evals",
+    "size": "1440x900"
+  },
+  "eval-gallery.png": {
+    "shows": "The eval gallery with ground truth, hits, false alarms and misses",
+    "how": "demo copy, Aiko, eval detail scrolled to the gallery",
+    "size": "1440x900"
+  },
+  "evals-mine.png": {
+    "shows": "A student's My evals: summary tiles, score chart and the table of evals",
+    "how": "demo copy, signed in as the demo student Aiko",
+    "size": "1440x900"
+  },
+  "groups-proposal.png": {
+    "shows": "A student group proposal waiting for the teacher (Pandas) with Approve and Reject",
+    "how": "demo copy, Team Vision Cup > Groups, scrolled to the proposal",
+    "size": "1440x900"
+  },
+  "groups.png": {
+    "shows": "Groups page of a group-mode challenge (Team Vision Cup): groups with members, leader crown, move and remove, students without a group, add groups",
+    "how": "demo copy, Team Vision Cup > Groups",
+    "size": "1440x900"
+  },
+  "home-first-steps-ticked.png": {
+    "shows": "First steps with Connect Gogs and Add your classes ticked (Done); the next step is highlighted",
+    "how": "same fresh hub after connecting the Gogs container and adding classes 10A and 10B",
+    "size": "1440x900"
+  },
+  "home-first-steps.png": {
+    "shows": "Teacher Home on a fresh hub: the five First steps (none done) and an empty Needs you queue",
+    "how": "fresh hub (python -m hub serve) with only the first teacher created; nothing else done",
+    "size": "1440x900"
+  },
+  "home-needs-you.png": {
+    "shows": "The Needs you queue: sign-ups waiting, a group proposal, validator photos, flags, an alert",
+    "how": "demo copy, challenge Team Vision Cup; element screenshot of the whole Needs you card (it is taller than one screen)",
+    "size": "868x674"
+  },
+  "home-teacher.png": {
+    "shows": "Teacher Home with a running challenge (Fruit Detect 2026): next eval, counters, Needs you, leaders",
+    "how": "demo copy, signed in as the demo teacher, challenge Fruit Detect 2026 selected; full page (taller than one screen)",
+    "size": "1440x963"
+  },
+  "label-phone.png": {
+    "shows": "The labeling window on a phone (390x844, scale 2) with boxes",
+    "how": "demo copy, photo fruit-278.jpg opened through ?label=<id>, phone viewport",
+    "size": "780x1688"
+  },
+  "label-window-drawer.png": {
+    "shows": "The labeling window with the side panel: boxes list, warnings, versions, pre-label",
+    "how": "demo copy, same window, side panel open",
+    "size": "1440x900"
+  },
+  "label-window.png": {
+    "shows": "The labeling window: class chips with keys, boxes, crosshair, footer with shortcuts",
+    "how": "demo copy, first photo of All images (reviewed, with boxes), key 1 pressed, mouse over the picture",
+    "size": "1440x900"
+  },
+  "lib-import-1.png": {
+    "shows": "Import YOLO zip, step 1: the zip is chosen, ready to read",
+    "how": "demo copy; zip made by the script from generated photos",
+    "size": "1440x900"
+  },
+  "lib-import-2.png": {
+    "shows": "Import step 2: the report (images, with labels, without labels, labels without image, empty labels), the class matching (pear is left out) and the Import button; the dialog is scrolled to its end",
+    "how": "demo copy; the zip has a label without picture, a picture without label, an empty label and a class (pear) the challenge lacks",
+    "size": "1440x900"
+  },
+  "lib-import-3.png": {
+    "shows": "Import step 3: done, with the result tiles (new, duplicates, labeled, negatives, to review)",
+    "how": "demo copy, after Import",
+    "size": "1440x900"
+  },
+  "lib-overview.png": {
+    "shows": "Images: folder tree with the pools of each challenge, status filters, search and the photo grid",
+    "how": "demo copy, All images",
+    "size": "1440x900"
+  },
+  "lib-selected.png": {
+    "shows": "Three photos selected: the bar with Label them, Mark reviewed, Send to, Move to",
+    "how": "demo copy, All images; the check circle of three photos clicked",
+    "size": "1440x900"
+  },
+  "lib-send-refused.png": {
+    "shows": "Send to: the dialog listing the photos that cannot go into the pool, with the reason for each (dialog centred as intended; see the x- picture and the report for the real clipping problem)",
+    "how": "demo copy; a folder 'Mixed photos' with three photos that are not reviewed and two reviewed ones, all selected (Ctrl+A), Send to Fruit Detect 2026 / Sample; only the unreviewed ones are listed",
+    "size": "1440x900"
+  },
+  "lib-upload.png": {
+    "shows": "The upload dialog after choosing six photos: each row says new, duplicate or near-duplicate",
+    "how": "demo copy; five new generated photos and one regenerated copy of a demo photo chosen with the file chooser",
+    "size": "1440x900"
+  },
+  "lib-validator-photos.png": {
+    "shows": "The Validator photos inbox: photos sent by validators or students with Accept and Reject",
+    "how": "demo copy, folder Validator photos (8 photos waiting)",
+    "size": "1440x900"
+  },
+  "newch-1.png": {
+    "shows": "New challenge, step 1: name and type (each student alone or teams, start from empty or a copy)",
+    "how": "demo copy, /challenges/new, name typed",
+    "size": "1440x900"
+  },
+  "newch-2.png": {
+    "shows": "New challenge, step 2: classes as chips (the number is the class id) and the optional task text",
+    "how": "demo copy; classes apple, banana, orange typed with Enter; task text typed",
+    "size": "1440x900"
+  },
+  "newch-3.png": {
+    "shows": "New challenge, step 3: how long, the library folder and the automatic Sample / Live / Final split estimate",
+    "how": "demo copy; 2 weeks (default); the folder Fruit photos chosen",
+    "size": "1440x900"
+  },
+  "newch-done.png": {
+    "shows": "New challenge done: ready as a draft, with the split result and the buttons Open it now / Look at the control panel first",
+    "how": "demo copy; after Create challenge",
+    "size": "1440x900"
+  },
+  "tv-board.png": {
+    "shows": "The TV board at 1920x1080 opened with a read-only TV link (no sign-in)",
+    "how": "demo copy; link made with Show on TV > Create TV link, opened in a fresh browser without login",
+    "size": "1920x1080"
+  },
+  "x-lib-send-refused-actual.png": {
+    "shows": "PRODUCT PROBLEM, as the product really draws it: the refusal dialog opens inside the sticky action bar (its backdrop-filter becomes the containing block of the fixed dialog), so it is not centred and runs off the bottom of the window",
+    "how": "same state as lib-send-refused, no changes. Use lib-send-refused for the manual",
+    "size": "1440x900"
+  }
+}

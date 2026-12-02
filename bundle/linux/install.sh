@@ -194,6 +194,8 @@ if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 || [ "$ROO
   else
     systemctl daemon-reload
     systemctl enable chub-engine.service challenge-hub.service chub-backup.timer >/dev/null 2>&1
+    # enable alone waits for the next boot: a hub PC that is never restarted would never make its nightly backup (O-40)
+    systemctl restart chub-backup.timer >/dev/null 2>&1 || warn "could not start the nightly backup timer"
   fi
   ok "services installed: chub-engine, challenge-hub, nightly backup timer"
 else

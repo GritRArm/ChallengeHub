@@ -38,8 +38,8 @@ Students open the hub from their own computers in a browser: Chrome or Edge 90+,
 Do not run it from the stick. Plug in the stick, open a terminal and type (change the path to where your stick is):
 
 ```
-cp -r /media/$USER/YOURSTICK/ChallengeHub-0.1.0-dev ~/
-cd ~/ChallengeHub-0.1.0-dev/linux
+cp -r /media/$USER/YOURSTICK/ChallengeHub-1.0.0 ~/
+cd ~/ChallengeHub-1.0.0/linux
 ```
 
 ### 2.2 Install
@@ -94,7 +94,7 @@ system as on Linux.
 
 ### 3.1 Test the PC first (optional, 1 minute)
 
-1. Copy the whole USB folder to the PC, for example to `C:\Temp\ChallengeHub-0.1.0-dev`. Do not run it from the stick.
+1. Copy the whole USB folder to the PC, for example to `C:\Temp\ChallengeHub-1.0.0`. Do not run it from the stick.
 2. Open the folder `windows` and double-click **`selftest.bat`**. Say **Yes** to the administrator question.
 
 It prints one line for each point, **PASS**, **WARN** or **FAIL**, and a last line **RESULT**.
@@ -295,7 +295,7 @@ audit log and the score summaries are kept for ever. This runs by itself with th
 
 ## 9. Remove Challenge Hub
 
-* Linux: `sudo ~/ChallengeHub-0.1.0-dev/linux/uninstall.sh` keeps your data. With `--purge` it also deletes the data
+* Linux: `sudo ~/ChallengeHub-1.0.0/linux/uninstall.sh` keeps your data. With `--purge` it also deletes the data
   (you must type DELETE).
 * Windows: `uninstall.bat` removes the task, the port forwarding and the firewall rule. It deletes the system with all
   data only if you type DELETE.

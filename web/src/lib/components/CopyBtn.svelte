@@ -13,7 +13,7 @@
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select();   // fixed: selecting must not scroll the page
       try { document.execCommand('copy'); } catch { /* nothing else to try */ }
       ta.remove();
     }

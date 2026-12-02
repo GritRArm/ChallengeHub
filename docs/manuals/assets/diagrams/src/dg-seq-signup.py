@@ -1,0 +1,25 @@
+"""Sign-up, Gogs .verify check and approval (hub/users.py, hub/commits.py start_link/check_link, hub/gogs.py)."""
+from chubdg import Seq
+
+s = Seq("dg-seq-signup", [("st", "Student\n(browser)"), ("git", "Student\n(git)"), ("hub", "Challenge Hub"),
+                          ("gogs", "Gogs"), ("t", "Teacher\n(browser)")], width=7.6, lane_ratio=[1, 1, 1.15, 1, 1])
+s.msg("st", "hub", "Sign up: name, nickname, class,\nGogs address, password")
+s.note("st", "gogs", "Account is created as pending (role: student or validator request).\nThe student gets a limited session: status page, edit, Gogs link.")
+s.msg("hub", "st", "Waiting page", kind="ret")
+s.frame_start("Link the Gogs account (allowed while pending, rate limited)")
+s.msg("st", "hub", "Link my Gogs account\n(Gogs address)")
+s.msg("hub", "gogs", "Who owns this name?\n(challenge-bot, API)")
+s.msg("gogs", "hub", "Owner id and kind", kind="ret")
+s.note("st", "gogs", "Must be a user (not an organization) that no other account uses.\nThe hub makes the code CHUB-XXXX-XXXX, valid 7 days.")
+s.msg("hub", "st", "The code, and the name of the\nverify repo (default tv-verify)", kind="ret")
+s.msg("git", "gogs", "git push: file .verify\nholds the code", accent=True)
+s.msg("st", "hub", "Check  (1 per 10 s, 30 per hour)")
+s.msg("hub", "gogs", "Read the repo and .verify\non the default branch")
+s.msg("gogs", "hub", ".verify text, repo owner id", kind="ret")
+s.note("st", "gogs", "Repo owner id must equal the claimed Gogs id (a collaborator cannot prove it).\nCode found: Gogs link = verified. Every failure has its own message.", accent=True)
+s.msg("hub", "st", "Gogs verified", kind="ret")
+s.frame_end()
+s.msg("t", "hub", "Open the pending sign-ups,\nsee \"Gogs verified\", then Approve")
+s.note("hub", "t", "Approve: account active, role set, audit entry.\nReject (reason): the student may edit and re-apply, at most 3 times.\nCommits stay blocked until the Gogs link is verified.")
+s.msg("st", "hub", "Next sign-in: full session")
+s.render()

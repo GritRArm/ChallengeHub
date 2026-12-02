@@ -387,6 +387,7 @@ TRANSITIONS = {
     ("ending", "final_running"), ("final_running", "final_review"), ("final_review", "finalized"),
     ("finalized", "archived"), ("ending", "open"), ("final_running", "open"), ("final_review", "open"),
     ("finalized", "final_review"), ("scheduled", "ending"),
+    ("ending", "final_review"),          # F-21: nothing to run in the final (no models, empty pool): straight to review
 }
 
 
@@ -552,4 +553,23 @@ def public(ch: dict, viewer: dict | None) -> dict:
                    "group_min", "group_max", "group_proposals", "join_open", "join_filter",
                    "reveal_live_images", "reveal_live_gt", "reveal_live_logs", "reveal_final_after")
     d["settings"] = s if teacher else {k: s[k] for k in public_keys}
+    if teacher:
+        d["latency_seen"] = latency_seen(ch["id"], s)
     return d
+
+
+def latency_seen(challenge_id: int, s: dict) -> dict | None:
+    """T-15: what this hub PC really measured in the last 3 live evals (results with a latency verdict), so the
+    teacher can choose a speed limit that fits the PC: the typical (median) p95 and a suggestion of 2x it, rounded up
+    to 50 ms. None until at least 5 runs were measured."""
+    rows = db.all("SELECT r.p95_ms FROM eval_results r JOIN evals e ON e.id=r.eval_id WHERE e.challenge_id=? AND"
+                  " e.kind='live' AND e.id IN (SELECT id FROM evals WHERE challenge_id=? AND kind='live' AND state IN"
+                  " ('done','partial') ORDER BY number DESC LIMIT 3) AND r.p95_ms IS NOT NULL AND"
+                  " r.latency_state IN ('pass','fail','retimed')", (challenge_id, challenge_id))
+    vals = sorted(float(r["p95_ms"]) for r in rows)
+    if len(vals) < 5:
+        return None
+    med = vals[len(vals) // 2]
+    suggest = int(-(-2 * med // 50) * 50)
+    over = sum(1 for v in vals if v > s["latency_ms"])
+    return {"runs": len(vals), "p95_median_ms": round(med, 1), "suggest_ms": max(50, suggest), "over_limit": over}

@@ -1,0 +1,29 @@
+// Copy check between two entrants (docs/plan.md section 6c; hub/scoring/similarity.py). Public challenges only.
+digraph tie {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=12.5, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.09"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.45; ranksep=0.45;
+  pair  [label="Two entrants, compared in rank order", fillcolor="white"];
+  hash  [label="Same model hash?\n(sha256 of the .onnx files)", shape=diamond, style="filled", margin="0.02,0.02"];
+  same1 [label="SAME\nat once", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  ov    [label="Teacher override\nfor this hash pair?", shape=diamond, style="filled", margin="0.02,0.02"];
+  rec   [label="Recent sample\nthe 10 newest evals where both commits were active\nand both scored above 0 (at least 8 needed)\nDifferent if 2 or more differ by more than the threshold\n(default 3.9 points = SN44 0.039; exactly equal counts as within)"];
+  hist  [label="Historical sample\n10 older common evals picked by a fixed hash (at least 8 needed)\nDifferent if 3 or more differ by more than the threshold"];
+  same2 [label="SAME\n(enough evidence in both samples)", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  diff  [label="DIFFERENT\n(or not enough evidence:\nnobody is demoted)"];
+  grp   [label="Grouping\nanchors are compared in rank order; an entrant is compared only\nwith the anchor of a group (A~B, B~C, but A!~C leaves C out);\na copy of a copy joins the group by hash;\nbaseline matches get a baseline chip, not a copy flag"];
+  first [label="Who is the original?\nthe earliest first-seen of that model hash in that entrant's repo\n(any branch, any challenge; never git dates)\nsame poll or unknown: the teacher decides"];
+  out   [label="Result: the copy goes below the original with a \"same as #N\" chip,\nor is left out of the ranking (teacher setting)\nBoth entrants are notified when a chip changes", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+
+  pair -> hash;
+  hash -> same1 [label=" yes"];
+  hash -> ov [label=" no"];
+  ov -> rec [label=" no"];
+  ov -> grp [label=" yes: use the decision", style=dashed, constraint=false];
+  rec -> diff [label=" differ"]; rec -> hist [label=" similar"];
+  hist -> diff [label=" differ"]; hist -> same2 [label=" similar"];
+  same1 -> grp; same2 -> grp;
+  grp -> first -> out;
+  {rank=same; same1; ov}
+}

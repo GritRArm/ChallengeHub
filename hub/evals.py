@@ -306,7 +306,10 @@ def run_result(payload: dict, job: jobs.Job) -> dict:
                   max_ms=max(ms) if ms else None, init_ms=result.init_ms, echo_ms=result.echo_ms,
                   peak_mem_mb=result.peak_mem_mb, preds_blob=preds_blob, timings_blob=timings_blob,
                   log_blob=log_blob, failed_index=result.failed_index)
-    if result.outcome == "grey":
+    if result.outcome == "own_fail" and result.category == "too_slow" and _host_busy(result):
+        # R-10 + R-31: stopped as too slow while the hub PC itself was busy - not the student's fault, not counted
+        _write_result(rid, state="grey", category="server_busy", message="server busy", **common)
+    elif result.outcome == "grey":
         _write_result(rid, state="grey", category=result.category or "server", message=result.message, **common)
     elif result.outcome == "own_fail":
         lat = "fail" if result.category in ("timeout", "too_slow") else lat_state
@@ -364,13 +367,18 @@ def warmup_for(n: int) -> int:
     return max(0, min(3, n - 3))
 
 
-def _latency(result, ms: list[float], s: dict) -> tuple[str, float | None]:
-    """(pass | fail | borderline | not_measured, p95). p95 == limit passes (T-03)."""
-    p95 = latency.percentile(ms, s["latency_q"], warmup=warmup_for(len(ms)))
+def _host_busy(result) -> bool:
+    """R-31: the driver's echo round-trips were more than 5 ms slower than at calibration: the hub PC was busy."""
     base = db.get_setting("echo_baseline_ms")
     echo = getattr(result, "echo_max_ms", None)                                  # slowest of the echoes = p95 (R-31)
     echo = result.echo_ms if echo is None else max(echo, result.echo_ms or 0.0)
-    if p95 is None or (base is not None and echo is not None and echo > base + 5):
+    return base is not None and echo is not None and echo > base + 5
+
+
+def _latency(result, ms: list[float], s: dict) -> tuple[str, float | None]:
+    """(pass | fail | borderline | not_measured, p95). p95 == limit passes (T-03)."""
+    p95 = latency.percentile(ms, s["latency_q"], warmup=warmup_for(len(ms)))
+    if p95 is None or _host_busy(result):
         return "not_measured", p95                                               # R-31 host busy
     return latency.classify(p95, s["latency_ms"]), p95
 
@@ -419,9 +427,18 @@ def _streak(r, commit, observation: str, ev: dict) -> None:
 
 
 def _snapshot_dir(commit_id: int):
-    from .app_state import cfg
+    """The commit's snapshot folder; rebuilt from the stored files when it is missing (after a restore, O-42)."""
+    from . import fetch
+    from .app_state import blobs, cfg
     p = cfg().path("snapshots", str(commit_id))
-    return p if p.is_dir() and (p / "miner.py").exists() else None
+    if p.is_dir() and (p / "miner.py").exists():
+        return p
+    row = db.one("SELECT files FROM commits WHERE id=?", (commit_id,))
+    files = db.loads(row["files"], []) if row else []
+    try:
+        return fetch.rebuild_snapshot(files, blobs(), cfg().path("snapshots"), str(commit_id))
+    except OSError:
+        return None
 
 
 @jobs.on_final_failure("eval_run")

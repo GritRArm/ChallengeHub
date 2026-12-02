@@ -1,0 +1,34 @@
+// One sandbox run: container limits, the protocol, images streamed one by one.
+digraph sandbox {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.5, ranksep=0.8, size="8.4,9"];
+  node  [fontname="Carlito", fontsize=12.5, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.14,0.09"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+
+  subgraph cluster_host {
+    label="Hub PC (trusted code)"; labeljust=l; fontsize=13; style="rounded"; color="#6B7280"; margin=16;
+    snap  [label="Snapshot of the commit\nminer.py + .onnx\n(only hashed, never loaded)"];
+    imgs  [label="Eval images\nnormalized JPEG,\nlong side at most 1920 px"];
+    drv   [label="Sandbox driver\nstopwatch for every image,\nkills the container on a timeout", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+    out   [label="Result: ok / own fault / not counted\nboxes, timings, log tail (max 64 KB)"];
+    {rank=same; snap; imgs}
+  }
+
+  subgraph cluster_box {
+    label="Sandbox container (student code runs only here)"; labeljust=l; labelloc=b; fontsize=13; fontcolor="#0F766E";
+    style="rounded"; color="#0F766E"; penwidth=1.6; margin=16;
+    har   [label="harness.py\nowns the protocol channel,\nprints go to the error log"];
+    miner [label="miner.py + model.onnx\nMiner.predict_batch(one image)", fillcolor="white"];
+    lim   [label="Limits set by the engine\nno network card, read-only disk, all capabilities dropped\nno new privileges, user nobody (65534), whole CPU cores only\nmemory cap with no swap, 512 processes, /tmp 256 MB in memory", fillcolor="white", shape=note];
+    {rank=same; har; miner}
+    miner -> lim [style=invis];
+  }
+
+  snap -> har [label=" mounted read-only\n at /submission"];
+  imgs -> drv [label=" streamed one by one,\n after init"];
+  drv -> har  [label=" requests on stdin (length + payload):\n 1 echo: measure the overhead\n 2 init: import, load the model\n 3 predict: one image at a time\n 4 bye", color="#0F766E", fontcolor="#0F766E", penwidth=1.6];
+  har -> drv  [label=" one JSON reply on stdout\n per request", constraint=false, color="#0F766E", fontcolor="#0F766E"];
+  har -> miner [dir=both];
+  har -> lim  [style=invis];
+  out -> drv  [dir=back, style=invis];
+  drv -> out  [constraint=false];
+}

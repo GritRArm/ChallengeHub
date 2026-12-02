@@ -1,0 +1,23 @@
+// Page map per role (web/src/shell/tabs.ts, web/src/lib/router.svelte.ts, web/src/routes.teacher.ts).
+digraph uimap {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.35, ranksep=0.6, size="8.4,9"];
+  node  [fontname="Carlito", fontsize=12, shape=plain];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  start [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#374151" align="left"><font color="white"><b>Browser opens the hub address</b></font></td></tr><tr><td align="left"><b>http://&lt;hub PC&gt;:8090</b></td></tr><tr><td align="left">first start: Set up (one-time setup code)</td></tr><tr><td align="left">then Sign in, or Sign up</td></tr></table>>];
+  tv [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#374151" align="left"><font color="white"><b>TV link (no sign-in)</b></font></td></tr><tr><td align="left">Read-only board for the classroom screen</td></tr><tr><td align="left">Address with a secret key, made in Control</td></tr></table>>];
+  pending [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#374151" align="left"><font color="white"><b>Waiting page (sign-up not approved yet)</b></font></td></tr><tr><td align="left">Status and the data given</td></tr><tr><td align="left">Edit and apply again (rejected)</td></tr><tr><td align="left">Gogs link and Check (can be done now)</td></tr></table>>];
+  all [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Every signed-in role</b></font></td></tr><tr><td align="left"><b>Home  (teacher: Needs you queue)</b></td></tr><tr><td align="left"><b>Board  (cards, chart, final ranking)</b></td></tr><tr><td align="left"><b>Chat  (channels, search, photos)</b></td></tr><tr><td align="left">Account menu: Gogs account, Appearance (themes), Password</td></tr><tr><td align="left">Challenge switcher and the challenge list</td></tr></table>>];
+  student [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Student</b></font></td></tr><tr><td align="left">Evals: my table and chart  &gt;  eval detail with gallery</td></tr><tr><td align="left">My model: Check repo, Commit, history, Re-activate, Kit</td></tr><tr><td align="left">Challenge page: rules, Join / Leave</td></tr><tr><td align="left">Group (group mode): members, invites, leader</td></tr></table>>];
+  validator [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Validator</b></font></td></tr><tr><td align="left">Validate:</td></tr><tr><td align="left">  Code (read miner.py, model size and hash)</td></tr><tr><td align="left">  Flags, Notes, Re-run (audit)</td></tr><tr><td align="left">  Contribute (send images, optional labels)</td></tr></table>>];
+  teacher [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Teacher</b></font></td></tr><tr><td align="left">Images: library, folders, labeling, pools, import</td></tr><tr><td align="left">Groups (group mode)</td></tr><tr><td align="left">Control: Everyday, Advanced, Tools, Checklist, Status, TV link</td></tr><tr><td align="left">New challenge (wizard), Export</td></tr><tr><td align="left">Admin: People, Classes, Gogs, Site, Audit, Health, Entrants</td></tr></table>>];
+
+  start -> pending [label=" signed up,\n not approved"];
+  start -> all     [label=" signed in"];
+  all -> student   [label=" role: student"];
+  all -> validator [label=" role: validator"];
+  all -> teacher   [label=" role: teacher"];
+  tv;
+  {rank=same; start; tv}
+  {rank=same; student; validator; teacher}
+  start -> tv [style=invis];
+}

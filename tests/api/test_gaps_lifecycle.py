@@ -1299,3 +1299,38 @@ def test_D41_success_path_saves_model_version_0_only(prelabel_world):
     assert st["result"]["ok"] is True and st["result"]["saved"] == 4
     rows = db.all("SELECT * FROM labels WHERE image_id IN (%s)" % ",".join(map(str, prelabel_world["ids"])))
     assert {(r["version"], r["author_kind"]) for r in rows} == {(0, "model")}
+
+
+def _too_slow(monkeypatch, *, echo_ms):
+    """The sandbox stopped a model as too slow (R-10) with this echo time (R-31 host-busy check)."""
+    import dataclasses
+
+    def run(engine, snap, images, limits, *, run_label, **kw):
+        res = fake_run_snapshot(engine, snap, images, limits, run_label=run_label, **kw)
+        return dataclasses.replace(res, outcome="own_fail", category="too_slow", message="too slow, stopped",
+                                   failed_index=len(res.images) - 1, echo_ms=echo_ms, echo_max_ms=echo_ms)
+    monkeypatch.setattr(driver, "run_snapshot", run)
+
+
+def test_R10_R31_too_slow_on_a_busy_hub_is_grey_not_the_students_fault(world, fake_clock, monkeypatch):
+    """Found in the offline rehearsal: good models were stopped as 'too slow' (RED, score 0, streak +1) while the hub
+    PC was busy with other work. A busy hub (echo > baseline + 5 ms) makes it GREY 'server busy': not counted."""
+    db.set_setting("echo_baseline_ms", 0.5)
+    _too_slow(monkeypatch, echo_ms=9.0)
+    next_slot(fake_clock)
+    drain()
+    ev = live_evals(world["cid"])[0]
+    r = result_of(world, "perfect", ev["id"])
+    assert (r["state"], r["category"]) == ("grey", "server_busy")
+    assert (slow_streak(world, "perfect") or {"count": 0})["count"] == 0
+    texts = __import__("json").load(open("static/texts/en.json"))
+    assert texts["category.server_busy"].startswith("Server busy")
+
+
+def test_R10_too_slow_on_a_quiet_hub_stays_red(world, fake_clock, monkeypatch):
+    db.set_setting("echo_baseline_ms", 0.5)
+    _too_slow(monkeypatch, echo_ms=1.0)
+    next_slot(fake_clock)
+    drain()
+    r = result_of(world, "perfect", live_evals(world["cid"])[0]["id"])
+    assert (r["state"], r["category"], r["latency_state"]) == ("own_fail", "too_slow", "fail")

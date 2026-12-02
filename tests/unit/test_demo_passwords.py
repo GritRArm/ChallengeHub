@@ -10,9 +10,9 @@ def test_demo_passwords_are_random_by_default():
 
 
 def test_demo_rebuild_keeps_the_passwords_from_the_old_account_sheet():
-    info = {"teacher": ("msrivera", "Teach-1e12e66b"), "password_all": "Demo-87155c92", "tv": "/tv/fruit-2026?k=x"}
+    info = {"teacher": ("msrivera", "Teach-0example0"), "password_all": "Demo-0example0", "tv": "/tv/fruit-2026?k=x"}
     sheet = guide(info)
-    assert read_kept_passwords(sheet) == ("Teach-1e12e66b", "Demo-87155c92")
-    assert choose_passwords(False, read_kept_passwords(sheet)) == ("Teach-1e12e66b", "Demo-87155c92")
+    assert read_kept_passwords(sheet) == ("Teach-0example0", "Demo-0example0")
+    assert choose_passwords(False, read_kept_passwords(sheet)) == ("Teach-0example0", "Demo-0example0")
     assert read_kept_passwords("not a demo sheet") is None
     assert choose_passwords(True, None) == ("Teacher-Demo-2026", "Demo-Pass-2026")

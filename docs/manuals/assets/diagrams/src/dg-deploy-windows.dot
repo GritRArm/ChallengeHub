@@ -1,0 +1,44 @@
+// Windows hub PC: Windows 10/11 runs the whole hub inside one WSL2 distro called "chub".
+digraph win {
+  graph [fontname="Carlito", fontsize=12, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.45, ranksep=0.5, size="8.4,9.5",
+         labelloc=b, labeljust=l,
+         label="Status: the Linux part of this image is tested (it boots under systemd with no network).\nThe Windows steps (wsl --import, scheduled task, port forwarding, firewall) are not yet run on a real Windows PC."];
+  node  [fontname="Carlito", fontsize=12, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.14,0.08"];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+
+  lan     [label="Classroom browsers\nhttp://<Windows PC address>:8090", fillcolor="white"];
+  install [label="install.bat (administrator)\nwsl --import chub-wsl.tar", style="rounded,dashed,filled", fillcolor="white"];
+
+  subgraph cluster_win {
+    label="Windows 10 / 11 hub PC"; labeljust=l; labelloc=t; fontsize=13; fontcolor="#1F2937";
+    style="rounded"; color="#6B7280"; margin=16;
+
+    fw     [label="Windows Firewall rule\n\"Challenge Hub (local network)\"\nTCP 8090, local subnet only"];
+    proxy  [label="Port forwarding (netsh portproxy)\n0.0.0.0:8090 -> WSL address:8090\n(not needed with mirrored networking)"];
+    task   [label="Scheduled task \"ChallengeHub keep-alive\"\nstarts at power-on, or at sign-in.\nIt runs chub-boot.ps1 which:\n1. starts the distro and its services\n2. keeps the distro alive\n3. updates the forwarding when the\n    WSL address changes\n4. restarts the hub if /api/health fails", fillcolor="white"];
+    folder [label="C:\\ChallengeHub\nconfig.json, boot.log, install.log,\nscripts, wsl\\ (distro disk)", fillcolor="white"];
+
+    {rank=same; fw; folder}
+    {rank=same; proxy; task}
+
+    subgraph cluster_wsl {
+      label="WSL2 distro \"chub\" (systemd)"; labeljust=l; fontsize=12; fontcolor="#0F766E";
+      style="rounded"; color="#0F766E"; margin=14; penwidth=1.6;
+      hub    [label="challenge-hub service\nport 8090", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+      engine [label="chub-engine service\nprivate container engine"];
+      box    [label="sandbox containers\n(student miners)"];
+      data   [label="data folder\ndatabase, images, backups"];
+    }
+  }
+
+  lan   -> fw    [label=" TCP 8090"];
+  fw    -> proxy;
+  proxy -> hub;
+  hub   -> engine [label=" private socket"];
+  engine-> box;
+  hub   -> data;
+  task  -> hub    [style=dashed, label=" start / keep alive", constraint=false];
+  task  -> proxy  [style=dashed, label=" update", constraint=false];
+  install -> folder [style=dashed, label=" creates"];
+  install -> fw [style=invis];
+}

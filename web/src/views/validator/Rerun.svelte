@@ -37,7 +37,7 @@
         const r = await tapi.get(`/api/jobs/${j.id}`);
         jobs[rid] = { id: j.id, state: r.state, result: r.result, error: r.error };
       } catch (e) {
-        if (e instanceof TErr && e.code === 'not_found') { jobs[rid] = { ...j, state: 'unknown' }; return; }   // validators cannot read job status: see report
+        if (e instanceof TErr && e.code === 'not_found') { jobs[rid] = { ...j, state: 'unknown' }; return; }   // a job that is gone or not visible: show it as unknown
         jobs[rid] = { ...j, state: 'failed', error: errText(e) }; return;
       }
       if (['queued', 'running', 'leased'].includes(jobs[rid].state) && n < 150) poll(rid, n + 1);

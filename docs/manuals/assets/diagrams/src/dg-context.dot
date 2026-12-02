@@ -1,0 +1,34 @@
+// System context: who and what the Challenge Hub talks to. No internet anywhere.
+digraph context {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.5, ranksep=1.0, size="8.4,8"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.09"];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+
+  subgraph cluster_lan {
+    label="School network (LAN), no internet"; labeljust=l; fontsize=12; fontcolor="#6B7280";
+    style="rounded,dashed"; color="#9CA3AF"; margin=20;
+
+    student   [label="Students\n(browser, git on their PC)"];
+    validator [label="Validators\n(browser)"];
+    teacher   [label="Teacher\n(browser)"];
+    tv        [label="TV / projector\n(browser, TV link)"];
+    hub  [label="Challenge Hub\non the hub PC\n(web app + sandbox)", fillcolor="#0F766E", color="#0F766E", fontcolor="white", fontsize=15, margin="0.25,0.18"];
+    gogs [label="Gogs\n(school git server)"];
+    {rank=same; student; validator; teacher; tv}
+    {rank=same; hub; gogs}
+  }
+
+  it  [label="School IT"];
+  usb [label="USB folder\n(offline install files)"];
+  {rank=same; it; usb}
+
+  student   -> hub  [label="web pages\n(HTTP, port 8090)"];
+  validator -> hub;
+  teacher   -> hub;
+  tv        -> hub  [label="read-only\nboard"];
+  student -> gogs   [label="git push:\nminer.py + .onnx", style=dashed];
+  hub -> gogs       [label="challenge-bot reads repos\n(API + git fetch, every 5 min)", color="#0F766E", fontcolor="#0F766E", penwidth=1.6];
+  hub -> usb        [label="installs once,\nno internet needed", style=dashed, dir=back];
+  it  -> usb        [label="copies", constraint=false];
+  gogs -> it        [label="runs Gogs, creates the\nchallenge-bot account", dir=back];
+}

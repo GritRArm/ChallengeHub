@@ -115,6 +115,15 @@ def test_R10_too_slow_stops_early(tmp_path):
     assert res.failed_index == 19 and len(res.images) == 20      # stopped right at the check, not after 40
 
 
+def test_R10_no_early_stop_on_the_last_image(tmp_path):
+    """Found in the offline rehearsal: with 20 images per eval the 'early' stop fired on the 20th image and threw a
+    finished run away as RED. With no image left the normal latency gate decides (score kept, LAT dot)."""
+    images = make_jpegs(20)
+    res, _ = run(tmp_path, "slow", images, lim(latency_limit_ms=20, early_stop_after=20, early_stop_factor=2.0),
+                 params={"sleep_ms": 100})
+    assert res.outcome == "ok" and len(res.images) == 20
+
+
 def test_R10_fast_enough_is_not_stopped(tmp_path, imgs):
     res, _ = run(tmp_path, "slow", make_jpegs(22), lim(latency_limit_ms=500), params={"sleep_ms": 30})
     assert res.outcome == "ok"

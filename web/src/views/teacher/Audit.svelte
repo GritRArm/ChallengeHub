@@ -47,7 +47,8 @@
     } catch (e) { err = errText(e); rows = rows ?? []; }
   }
   $effect(() => { void action; void mine; untrack(() => { void load(); }); });
-  $effect(() => { untrack(() => { void challenge(slug).then((c) => (cid = c.id)).catch(() => {}); }); });
+  // P-30: /admin/audit has no challenge in its address (and a fresh hub has none): "this challenge only" needs one, so ask only then
+  $effect(() => { untrack(() => { if (slug) void challenge(slug).then((c) => (cid = c.id)).catch(() => {}); }); });
 
   const short = (j: string | null) => { if (!j) return ''; try { const o = JSON.parse(j); const s = Object.entries(o).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', '); return s.length > 90 ? s.slice(0, 88) + '…' : s; } catch { return j.slice(0, 90); } };
   const batchSize = (b: string) => rows?.filter((r) => r.batch_id === b).length ?? 1;
@@ -64,7 +65,7 @@
   </SectionTabs>
   <div class="t-bar">
     <input class="input grow" type="search" bind:value={action} placeholder={tt('audit.filter_ph')} aria-label={tt('audit.filter')} />
-    <label class="chk"><input type="checkbox" bind:checked={mine} />{tt('audit.only_challenge')}</label>
+    {#if slug}<label class="chk"><input type="checkbox" bind:checked={mine} />{tt('audit.only_challenge')}</label>{/if}
     <a class="btn sm t-link" href="/api/admin/audit.csv?{qs()}" download><Icon name="download" size={14} />{tt('audit.csv')}</a>
   </div>
   {#if err}<p class="t-err" role="alert">{err}</p>{/if}

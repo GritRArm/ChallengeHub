@@ -1,0 +1,24 @@
+// Trust boundaries and threats (who can attack what, and what stops it).
+digraph threat {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=LR, nodesep=0.3, ranksep=0.7, size="8.4,9"];
+  node  [fontname="Carlito", fontsize=12, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.14,0.08"];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+
+  subgraph cluster_untrusted {
+    label="Outside the trust boundary"; labeljust=l; fontsize=13; fontcolor="#6B7280"; style="rounded,dashed"; color="#9CA3AF"; margin=14;
+    br  [label="1  Student browser\nThreat: password guessing, forged requests,\nreading others' data, the hidden final pool\nStopped by: throttling, CSRF header,\n404 for forbidden reads, final pool hidden", fillcolor="white"];
+    git [label="2  Student repo on Gogs (miner.py + .onnx)\nThreat: oversized or odd files, fake owner,\ncopied model\nStopped by: file rules and size caps, ids checked\ntwice, .verify code, model hash, first-seen, tie-break", fillcolor="white"];
+    gogs [label="4  Gogs (school git server)\nThreat: down, token rejected, ids reset\nStopped by: health banner, frozen roster, a mass\nowner change is not blamed on students", fillcolor="white"];
+    usb [label="5  USB copy\nThreat: damaged or old files, wrong clock\nStopped by: checksum list, checks before any\nchange, backup before every upgrade", fillcolor="white"];
+  }
+  subgraph cluster_hub {
+    label="Trusted: the hub PC"; labeljust=l; labelloc=b; fontsize=13; fontcolor="#0F766E"; style="rounded"; color="#0F766E"; penwidth=1.6; margin=14;
+    hub [label="Challenge Hub\nweb app, jobs,\ndatabase", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+    eng [label="Sandbox engine\n(private socket)"];
+  }
+  box [label="3  Sandbox container (student code)\nThreat: escape, fork bomb, memory hog,\nnetwork use, hanging, log spam\nStopped by: container limits, timeouts,\nkill and prune; the hub never loads student files", style="rounded,filled", fillcolor="white", color="#0F766E", penwidth=1.6];
+
+  br -> hub; git -> hub; gogs -> hub; usb -> hub;
+  hub -> eng [dir=both];
+  eng -> box [color="#0F766E", penwidth=1.6];
+}

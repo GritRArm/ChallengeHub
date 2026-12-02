@@ -43,7 +43,7 @@
     {#if !cur}<Skeleton w="100%" h="200px" r="12px" />{:else}
       <p class="t-note">{tt('gogs.hint')}</p>
       <form class="fm" onsubmit={(e) => { e.preventDefault(); ask = true; }}>
-        <div class="t-fld"><label for="g-url">{tt('gogs.url')}</label><input id="g-url" class="input" bind:value={f.base_url} placeholder="http://gogs.school.lan:3000" autocomplete="off" /><small>{tt('gogs.url_hint')}</small></div>
+        <div class="t-fld"><label for="g-url">{tt('gogs.url')}</label><input id="g-url" class="input" bind:value={f.base_url} placeholder="http://gogs.school.lan:3000" autocomplete="off" /><small>{tt('gogs.admin_url_hint')}</small></div>
         <div class="t-fld"><label for="g-al">{tt('gogs.aliases')}</label><textarea id="g-al" class="input" rows="2" bind:value={f.aliases} spellcheck="false"></textarea><small>{tt('gogs.aliases_hint')}</small></div>
         <div class="t-fld"><label for="g-bot">{tt('gogs.bot')}</label><input id="g-bot" class="input" bind:value={f.bot_user} autocomplete="off" /></div>
         <div class="t-fld"><label for="g-tok">{tt('gogs.token')}</label>

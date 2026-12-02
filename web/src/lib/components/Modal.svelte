@@ -1,6 +1,8 @@
 <!--
   Modal.svelte
-  Shows: Centered dialog with a title, close button, Escape to close and focus return.
+  Shows: Centered dialog with a title, close button, Escape to close and focus return. The dialog is moved to <body>
+         while open: inside a glass bar (backdrop-filter) a fixed overlay is trapped in that bar, which clipped the
+         library's "cannot go into this pool" list (screenshot run finding).
   API data: None.
 -->
 <script lang="ts">
@@ -9,6 +11,10 @@
   import { t } from '../i18n.svelte';
   let { title, onclose, children, footer, wide = false }: { title: string; onclose: () => void; children: Snippet; footer?: Snippet; wide?: boolean } = $props();
   let dlg: HTMLDivElement;
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy() { node.remove(); } };
+  }
   $effect(() => {
     const prev = document.activeElement as HTMLElement | null;
     dlg?.focus();
@@ -17,7 +23,7 @@
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
-<div class="scrim" onclick={onclose} role="presentation">
+<div class="scrim" use:portal onclick={onclose} role="presentation">
   <div class="modal glass" class:wide bind:this={dlg} tabindex="-1" role="dialog" aria-modal="true" aria-label={title} onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
     <header>
       <h2>{title}</h2>

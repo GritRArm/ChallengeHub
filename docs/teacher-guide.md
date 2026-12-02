@@ -25,16 +25,19 @@ tick when it is done. (These pages are also in the account menu › **Admin**.)
 3. **Check the sandbox: Admin › Health › Calibrate.** This checks the sandbox and measures this computer. Run it
    again after you move the hub to another PC.
 4. **Add classes: Admin › Classes.** Add your years and classes, for example 2025 · 2-A.
-5. **Images**, then **Make your first challenge** (below).
+5. **Make your first challenge** (below), then **add its images**: a labelled YOLO zip needs the challenge's classes.
+6. **Students sign up.** If the whole class reaches the hub through one computer address (a router in between, or
+   Windows before its self-test ran), the 21st sign-up in an hour is refused. **Home › Needs you** then says so:
+   switch off **Admin › Site › Limits per computer address** (limits per account stay on).
 
 ## Students and validators
 
 - Students sign up on the hub with their Gogs address. Then they put a one-time code into a `.verify` file
   in their Gogs repo `tv-verify`. The approval list shows **Gogs verified ✓** when this worked.
-- **Home › Needs you** and **Admin › Users** show everyone waiting for approval. Approve them, or reject
+- **Home › Needs you** and **Admin › People** show everyone waiting for approval. Approve them, or reject
   with a reason (the student can fix it and apply again).
 - A graduated student who signs up as a validator: approve them with the role **Validator**.
-- Forgotten password: **Users › Reset password**. A temporary password is shown once. There is no email.
+- Forgotten password: **Admin › People** › the person's menu › **Reset password**. A temporary password is shown once. There is no email.
 
 ## The tabs
 
@@ -68,11 +71,15 @@ tools**; Admin is also in your account menu (top right).
 4. **Send to a challenge:** select reviewed images › **Send to** › a challenge pool (**Sample**, **Live** or
    **Final**), or drag them onto the pool in the folder list. Each challenge has its own folder with the three
    pools inside. Near-duplicate photos always stay together; images that were already shown never go to Final.
+   - **Split automatically** (a draft challenge only): the same split as the wizard — about 10 Sample, a third
+     Final, the rest Live. Use it after importing a labelled YOLO zip.
+   - If some selected photos cannot go (for example not reviewed yet), **nothing** is sent and a list says why;
+     **Send the N others** sends the rest.
 5. **Validator photos** is the inbox of images from validators: review them there.
 
 ## Make a challenge
 
-1. **Control › New challenge** (or the challenge switcher › New challenge). Three steps:
+1. **The challenge switcher › New challenge** (or Home › First steps › Make your first challenge). Three steps:
    1. **Name and type:** title (the short name, e.g. `fruit-2026`, is made from it), individual or group,
       private or public.
    2. **Classes:** type a class and press Enter; drag the chips (or the small arrows) to set the order —
@@ -84,9 +91,13 @@ tools**; Admin is also in your account menu (top right).
    To start from an earlier challenge, use **Control › Duplicate** instead.
 2. **Control** opens with the new challenge as a draft. The **Setup checklist** on the right says what is
    still missing; each line has a **Fix** link.
-3. **Scoring:** the default is SN44 style (0.6 × mAP + 0.4 × FP, θ = 40). Upload a **baseline** model
+3. **Speed limit:** the default is 200 ms per image. After the first evals, **Control** shows what this hub PC
+   really measured ("typical 260 ms") and suggests a limit (2 × that); press **Use … ms** if the stock models fail.
+   Upload the stock models as **baselines** too, so students who commit them get a "baseline" chip, not a copy flag.
+4. **Scoring:** the default is SN44 style (0.6 × mAP + 0.4 × FP, θ = 40). Upload a **baseline** model
    (the stock yolo11n) in **Control › More tools › Entrants**. Its score helps you choose θ.
-4. **Open** (the big button on the status card). If something is missing, the checklist tells you what.
+5. **Open** (the big button on the status card). If something is missing, the checklist tells you what.
+   Times on screen are in your computer's time zone; eval hours follow the hub PC. If the two differ, Control says so.
 
 ## While it runs
 
@@ -99,7 +110,7 @@ tools**; Admin is also in your account menu (top right).
   score), mAP and FP as two small bars, and a corner dot for speed. Gold = best in that eval, green = counted,
   red = failed (hover: the reason and the image), dashed = not counted. The **mouse wheel over the cards**
   scrolls to older evals; drag, the arrow keys and **Oldest / Newest** work too. Click a card to open that eval.
-- **TV board:** Control › **Show on screen** gives a link for the classroom screen (no sign-in needed).
+- **TV board:** Control › **Show on TV** gives a link for the classroom screen (no sign-in needed).
 - **Problems:** red cards are the student's own fault. Grey cards are not counted (server problems, or every
   model failed on the same image). **Control › More tools › Health** shows the engine, Gogs, disk and clock.
 - **Validators' flags** show up in Home › Needs you. Open one, look at the evidence and decide. To punish a
@@ -126,7 +137,7 @@ tools**; Admin is also in your account menu (top right).
    is blocked: press **Re-run server faults** (same images), or **Exclude** that entrant with a reason.
    In group mode, add **per-member adjustments** if needed.
 3. **Finalize.** If you allow it, students now see their final details and images.
-   **Export CSV** gives the grades.
+   **Board › Final › Download grades (CSV)** (also **Control › More tools › Grades (CSV)**) gives the grades.
 
 ## Safety habits
 

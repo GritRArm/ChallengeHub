@@ -1,0 +1,32 @@
+// Commit states (docs/plan.md Appendix B). Rows are never edited; re-activation creates a new row.
+digraph commit {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.5; ranksep=0.55; size="8.4,9";
+  requested [label="requested"];
+  fetching  [label="fetching\n(Gogs fetch, owner\nand repo ids checked)"];
+  checking  [label="checking\n(file rules, hashes)"];
+  load_test [label="load test\n(sandbox: init +\n2 sample images)"];
+  active    [label="active", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  rejected  [label="rejected\n(reason)"];
+  fetch_failed [label="fetch failed\n(Gogs down: retry)"];
+  superseded [label="superseded\n(a newer commit\nbecame active)"];
+  invalidated [label="invalidated\n(teacher)"];
+  withdrawn  [label="withdrawn"];
+  final      [label="final\n(model at the\nend time)"];
+
+  requested -> fetching -> checking -> load_test -> active;
+  fetching -> rejected [label="rule broken", style=dashed];
+  checking -> rejected [style=dashed];
+  load_test -> rejected [style=dashed];
+  fetching -> fetch_failed [style=dashed];
+  active -> superseded;
+  active -> invalidated;
+  active -> withdrawn;
+  active -> final [label="challenge ends"];
+  {rank=same; rejected; fetch_failed}
+  {rank=same; superseded; invalidated; withdrawn; final}
+  note [shape=note, fillcolor="white", fontsize=11.5, label="Dashed arrows are failures. Failed commits are not counted against the daily limit.\nOnly one commit per entrant is active, and only one is in flight."];
+  final -> note [style=invis];
+}

@@ -1,0 +1,27 @@
+// Security layers around a student's miner: the outer rings are the hub, the inner ring is the sandbox.
+digraph layers {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.3, ranksep=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=12, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.14,0.07"];
+  edge  [style=invis];
+
+  subgraph cluster_net {
+    label="Layer 1: the network"; labeljust=l; fontsize=13; fontcolor="#1F2937"; style="rounded"; color="#9CA3AF"; margin=14;
+    n1 [label="School LAN only, no internet at run time. No CDN, no telemetry.\nHost name check against DNS rebinding; plain HTTP on the LAN, optional HTTPS drop-in"];
+    subgraph cluster_web {
+      label="Layer 2: the web app"; labeljust=l; fontsize=13; fontcolor="#1F2937"; style="rounded"; color="#6B7280"; margin=14;
+      w1 [label="Sign-in: scrypt passwords, throttling (5 per 15 min), sessions stored as hashes,\nHttpOnly cookie. Pending users get a limited session"];
+      w2 [label="Every write needs the X-CHUB header (CSRF); no GET changes anything\nRole checks on every route; a forbidden read answers 404; allow-lists for every field"];
+      w3 [label="Strict page rules (CSP, no framing, no sniffing); user text escaped\nAudit log is append-only with a hash chain; the bot token lives only in config.toml (0600)"];
+      subgraph cluster_code {
+        label="Layer 3: student code is never run on the hub"; labeljust=l; fontsize=13; fontcolor="#0F766E"; style="rounded"; color="#0F766E"; penwidth=1.4; margin=14;
+        c1 [label="Fetch: one commit into a temp store, never a checkout; file rules; sizes capped\nminer.py is only parsed as text, .onnx is only hashed; hub never imports or loads them"];
+        subgraph cluster_box {
+          label="Layer 4: the sandbox container"; labeljust=l; fontsize=13; fontcolor="white"; style="rounded,filled"; fillcolor="#0F766E"; color="#0F766E"; margin=14;
+          s1 [label="No network card, read-only disk, user nobody, all capabilities dropped, no new privileges\nWhole CPU cores, memory cap with no swap, 512 processes, /tmp small and no-exec, no core files", fillcolor="white"];
+          s2 [label="Private engine: own socket, no bridge, no firewall rules; hard timeouts; container killed after every run\nProtocol only through length-framed pipes; output cut to 64 KB; text shown to students is fixed phrases", fillcolor="white"];
+        }
+      }
+    }
+  }
+  n1 -> w1 -> w2 -> w3 -> c1 -> s1 -> s2;
+}

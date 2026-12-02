@@ -310,6 +310,20 @@ def test_F01_F02_F21_final_rows(fake_gogs, fake_clock, client):
     assert fin[w["ents"]["empty"]["eid"]]["final"] == 0.0
 
 
+def test_F21_no_model_at_the_end_goes_to_final_review_and_finalizes(fake_gogs, fake_clock, client):
+    """Found while drawing the state diagrams: with nothing to run in the final, the scheduler asked for
+    ending -> final_review, which the state machine did not allow, so the challenge stayed 'ending' for ever."""
+    w = fake_gogs
+    for e in w["ents"].values():
+        db.run("UPDATE entrants SET status='banned' WHERE id=?", (e["eid"],))
+    _to_final(w, fake_clock)
+    assert challenges.by_slug("fruit")["state"] == "final_review"
+    ch = challenges.by_slug("fruit")
+    challenges.transition(ch["id"], "finalized", actor=None, reason="test: empty ranking")   # allowed from review
+    assert challenges.by_slug("fruit")["state"] == "finalized"
+    assert board.build(w["cid"])["final"] is None or not [x for x in board.build(w["cid"])["final"]["rows"] if x.get("rank")]
+
+
 def test_F10_blend_needs_window_score(fake_gogs, fake_clock):
     w = fake_gogs
     ch = challenges.by_slug("fruit")

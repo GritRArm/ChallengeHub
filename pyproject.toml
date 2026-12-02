@@ -1,6 +1,6 @@
 [project]
 name = "challenge-hub"
-version = "0.1.0"
+version = "1.0.0"
 description = "Offline LAN classroom YOLO challenge modelled on SN44's public track"
 requires-python = ">=3.12"
 # Runtime dependencies (all shipped as wheels in the offline bundle).

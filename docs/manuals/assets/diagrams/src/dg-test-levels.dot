@@ -1,0 +1,16 @@
+// Test levels and suites (tests/ and the offline rehearsal).
+digraph tests {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.35, ranksep=0.4, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=12, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [style=invis];
+
+  r1 [label="Offline rehearsal and overnight run\nthe real hub installed from the USB folder on a LAN with no internet, Gogs 0.14.4,\n30 students through real pages in 3 browsers; evals every 10 min all night\nwith planned faults (kill the hub, restart the engine, run a backup)", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  r2 [label="Sitecheck, bundle and air-gap\nevery page, every role, widths 1280 and 390, plain HTTP, 3 browser engines;\nUSB install on a machine with no network card, upgrade, rollback, refusals"];
+  r3 [label="UI tests (tests/ui)\nbrowser tests on the built pages: no console errors, no sideways scroll,\nthemes, board speed, chat, library, wizard, fresh install"];
+  r4 [label="Escape and fault tests (tests/escape, tests/fault)\nevery attack on the sandbox must be contained; kill -9, full disk, broken database,\nengine down, a container that really runs out of memory"];
+  r5 [label="End-to-end with real parts (tests/e2e)\nGogs 0.14.4 + Docker sandbox + a real ONNX model: sign-up, .verify,\ncommit, load test, eval, score, board"];
+  r6 [label="API tests (tests/api)\nthe real app with a fake clock, fake Gogs and fake sandbox:\nevery rule of the edge-case catalogue through the HTTP interface"];
+  r7 [label="Unit tests (tests/unit and tests/unit/scoring)\npure functions: scoring math, window, tie-break, schedule, file rules, image rules, URL parsing"];
+
+  r1 -> r2 -> r3 -> r4 -> r5 -> r6 -> r7;
+}

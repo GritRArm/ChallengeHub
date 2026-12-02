@@ -12,7 +12,7 @@
   import { adminPath, chPath } from '../../paths';
 
   let { area, slug, active, children }: { area: 'data' | 'admin' | 'validate'; slug: string; active: string; children?: Snippet } = $props();
-  const TABS: Record<string, { id: string; path: string; icon: string; teacher?: boolean }[]> = {
+  const TABS: Record<string, { id: string; path: string; icon: string; teacher?: boolean; validator?: boolean }[]> = {
     data: [
       { id: 'images', path: '', icon: 'images' }, { id: 'upload', path: '/upload', icon: 'upload' }, { id: 'import', path: '/import', icon: 'file-archive' },
       { id: 'pools', path: '/pools', icon: 'layers' }, { id: 'inbox', path: '/inbox', icon: 'inbox' }, { id: 'export', path: '/export', icon: 'download' },
@@ -24,12 +24,13 @@
     ],
     validate: [
       { id: 'code', path: '', icon: 'file-code' }, { id: 'flags', path: '/flags', icon: 'flag' }, { id: 'notes', path: '/notes', icon: 'message-circle' },
-      { id: 'rerun', path: '/rerun', icon: 'refresh-cw' }, { id: 'contribute', path: '/contribute', icon: 'image-plus' },
+      { id: 'rerun', path: '/rerun', icon: 'refresh-cw' }, { id: 'contribute', path: '/contribute', icon: 'image-plus', validator: true },
       { id: 'ties', path: '/ties', icon: 'scale', teacher: true },
     ],
   };
+  // Contribute is the validators' own page (the teacher adds photos in the Images library; its API refuses a teacher: 404)
   // with no challenge yet only the school-wide admin pages exist (Entrants belongs to a challenge)
-  const tabs = $derived(TABS[area].filter((x) => (!x.teacher || session.me?.role === 'teacher') && (slug || x.id !== 'entrants')));
+  const tabs = $derived(TABS[area].filter((x) => (!x.teacher || session.me?.role === 'teacher') && (!x.validator || session.me?.role === 'validator') && (slug || x.id !== 'entrants')));
   const href = (path: string) => (area === 'admin' ? adminPath(slug, path) : `/c/${slug}/${area}${path}`);
 </script>
 

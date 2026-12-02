@@ -20,7 +20,7 @@ UI Playwright.
 | P-02 | Wrong setup code | 403. After 10 tries in 15 min: 429. | A |
 | P-03 | Extra teachers | Created only by a teacher (re-entering their password) or the CLI. A sign-up asking for the teacher role is saved as student. | A |
 | P-04 | Last teacher | Cannot be demoted, disabled or removed, and cannot do it to themself. | A |
-| P-05 | Teacher forgets password | Another teacher resets it, or `cli.py reset-teacher` prints a temporary password, sets must-change and ends all sessions. | U |
+| P-05 | Teacher forgets password | Another teacher resets it, or `chub reset-teacher <name>` (`python -m hub reset-teacher`) prints a temporary password, sets must-change and ends all sessions. | U |
 | P-06 | Student forgets password | Teacher reset: a 12-character temporary password shown once, must-change, sessions ended, audited. | A |
 | P-07 | Password rules | 8–200 characters, NFC, never trimmed. Not common, and must not contain the username or nickname. | U |
 | P-08 | Login name | ASCII, 3–32 characters, unique ignoring case. Pre-filled with the Gogs name. | U |
@@ -32,7 +32,7 @@ UI Playwright.
 | P-14 | Avatar processing | EXIF rotation applied, converted to sRGB, first frame only, 256² WebP, metadata stripped, random file name. | U |
 | P-15 | No avatar, or a rude one | Initials are used. A teacher reset of an avatar is audited and the student notified. | A |
 | P-16 | Duplicate sign-up | The Gogs user is already on an account: refused. Teacher sees a "possible duplicate" chip. | A |
-| P-17 | Sign-up spam or closed | Rate limit; at most 200 pending. "Sign-up is closed." | A |
+| P-17 | Sign-up spam or closed | Rate limit: 20 sign-ups per computer address per hour (200 for the whole hub when per-address limits are off); at most 200 pending. The refusal says to wait an hour (`too_many_signups`, not the 15-minute sign-in text). When the per-address limit refuses someone, the teacher's Needs you shows it for an hour with a link to Admin › Site (a class behind one address). "Sign-up is closed." | A |
 | P-18 | Pending user | Limited session (status, edit, verify, logout). Everything else: 403. | A |
 | P-19 | Rejected | A reason is shown. The student can edit and re-apply up to 3 times. | A |
 | P-20 | Stale pending or rejected | Deleted after 30 days; the nickname is freed. | U |
@@ -45,7 +45,9 @@ UI Playwright.
 | P-27 | Remove a user | Anonymized as "Removed user #id": history kept, login blocked, open entries withdrawn first. | A |
 | P-28 | Removed user in finalized results | Frozen under the anonymous name. Teacher is asked to export CSV first. | A |
 | P-29 | Self-edit | Nickname once per 7 days, avatar and password. Other fields: teacher or re-verify. | A |
-| P-30 | No challenge yet (fresh install) | Admin pages also work at `/admin/…` (people, classes, Gogs, site, health, audit). Challenge tabs open the challenge list; Control opens the new-challenge wizard; no TV button. Teacher Home shows First steps (Gogs, sandbox, classes, images, first challenge) with ticks from the real state; students and validators see "No challenge yet". No link may point at `/c//`. | UI |
+| P-30 | No challenge yet (fresh install) | Admin pages also work at `/admin/…` (people, classes, Gogs, site, health, audit). Challenge tabs open the challenge list; Control opens the new-challenge wizard; no TV button. Teacher Home shows First steps (Gogs, sandbox, classes, first challenge, images — a labelled zip needs the challenge's classes) with ticks from the real state; students and validators see "No challenge yet". No link may point at `/c//`. The Audit page asks for no challenge when the address has none (no failed request; "This challenge only" is hidden). | UI |
+| P-31 | Gogs address typed at sign-up | The Gogs profile address a student typed when signing up is already in the "Gogs profile address" field of the pending page and of Account (also when the session arrives after the page appears). An empty field is filled once; whatever the person types is never overwritten. | UI |
+| P-32 | Admin › People with nobody waiting | Opens on the **Waiting** tab when someone waits, otherwise on **Active** (an empty Waiting list hid everyone); a tab the teacher clicks stays chosen. | UI |
 
 ## G — Gogs ownership & repos
 | ID | Case | Rule | Test |
@@ -96,7 +98,7 @@ UI Playwright.
 | C-07 | Roll back to an older SHA | Allowed. An old snapshot can be re-activated from history without Gogs. Counted. | E |
 | C-08 | Daily limit | Counts activations per local date in the site time zone, with a countdown to the reset. Failed commits, no-ops and teacher uploads are not counted. | U (23:59:59 vs 00:00) |
 | C-09 | Failure spam | 60 s cooldown after a failure, at most 20 failures per day. | A |
-| C-10 | Commit during an eval | The eval roster is frozen at its start: "Active from Eval #32". | E |
+| C-10 | Commit during an eval | The eval roster is frozen at its start: a commit that becomes active during an eval joins the next eval (the running one keeps the model it started with). | E |
 | C-11 | Commit job running when an eval starts | The previous active model is used. | E |
 | C-12 | Commit while paused | Per the teacher setting. | A |
 | C-13 | Draft, Ended or Finalized | Refused with the state and time. | A |
@@ -120,7 +122,7 @@ UI Playwright.
 | C-31 | Missing package | "import_error: ultralytics isn't available — use onnxruntime". | E |
 | C-32 | Bidi or invisible characters | Shown visibly in the validator code view. | U |
 | C-33 | Load test | init + 2 sample images. On failure: rejected, not counted, active model unchanged. | E |
-| C-34 | Fetch fails half-way | Temp folder, hash check, one final transaction. "Try again." Not counted. | U |
+| C-34 | Fetch fails half-way | Temp folder, hash check, one final transaction. "Try again." Not counted. A snapshot folder is reused only when it holds exactly the commit's files (same stored blobs); a folder left from before a restore (commit numbers are reused) is replaced. | U |
 | C-35 | Missed polls, or Gogs down | first-seen = the poll that first saw it. Gaps are logged. A same-poll tie goes to the teacher. | U |
 | C-36 | Several pushes between polls, other branches | Every new commit (old..new) on **all** branches is walked and its blobs recorded. | U |
 | C-37 | Force-push | first-seen rows are kept. SHAs that disappear are marked "gone". | U |
@@ -186,7 +188,7 @@ UI Playwright.
 | S-03 | CSRF | Header `X-CHUB: 1` on every non-GET. SameSite=Lax. No GET changes state. | A |
 | S-04 | Session fixation | New token at login, password change and role change. Cookie only. | A |
 | S-05 | IDOR | Every read is checked; a denied read returns **404**. Full matrix: own and others' evals, finals before finalize, code, flags, group data. | A |
-| S-06 | Image addressing | Per-eval tokens. Final images are never addressable by students. | A |
+| S-06 | Image addressing | Eval images are served by eval id and position under the same access rule as that eval's detail page (no file names, no image ids). Final images are never addressable by students. | A |
 | S-07 | Role escalation | role, status and gogs_uid can never be written by users. | A |
 | S-08 | Mass assignment | Field allow-lists; unknown keys get 400. | A |
 | S-09 | File serving | Hashed names, fixed Content-Type, nosniff, downloads as attachments, no user-supplied paths. | A |
@@ -227,7 +229,7 @@ UI Playwright.
 | L-26 | Clock jumps forward | No catch-up. At most one eval. Banner and audit. | fake clock |
 | L-27 | Clock jumps backward | Eval numbers only go up. Unique `(challenge, slot_utc)`. | fake clock |
 | L-28 | Server down across the end | On boot: ended at `end_time`, then the final runs. | restart |
-| L-29 | Restart mid-eval | Resume on the same images if before the deadline; otherwise GREY "server restart". | restart |
+| L-29 | Restart mid-eval | Resume on the same images if before the deadline; otherwise GREY "server restart". Checked at start AND every 30 s while running (a fast restart happens while the dead worker's lease is still valid). | restart, F |
 | L-30 | Power loss | WAL survives. Orphan containers (label `chub.run`) killed. Leases expire. | kill -9 |
 | L-31 | Several challenges open | Shared slots, no shared cores. When cores are busy, waiting runs get them strictly in order final > live > quick check > commit check > audit re-run / pre-label > repo check (a smaller lower-ranked run never jumps ahead); same rank first come, first served. | E |
 | L-32 | No active models at a slot | `skipped(no models)`, no usage counted. | U |
@@ -240,6 +242,7 @@ UI Playwright.
 | L-39 | Auto-split sizes | Sample = 10 (at most a quarter of all images), final ≈ 1/3 of all images, live = the rest; live always keeps at least one image, every class stays in live, and in final when two clusters hold it. | A |
 | L-40 | Auto-split twice with the same ids | The same ids give the same split (seeded by the challenge). | A |
 | L-41 | Auto-split with images already in a pool | They stay where they are, are reported as `already_in_pool`, and count toward the sample and final targets. | A |
+| L-42 | Split automatically from the image library | Images › select reviewed photos › Send to › a draft or scheduled challenge › **Split automatically**: the auto-split of L-36…L-41 (for photos added after the wizard, e.g. a labelled zip). Not offered for an open challenge (L-36). The toast gives the counts and how many were skipped. | UI |
 
 ## I — Eval images
 | ID | Case | Rule | Test |
@@ -275,7 +278,7 @@ UI Playwright.
 | R-07 | Out of memory | RED "out of memory (X MB)". | S |
 | R-08 | Crash on image k | RED "crash at image k/N". Partial boxes shown, not scored. | S |
 | R-09 | Hang past the per-image timeout (3× during warm-up) | RED + LAT. | S |
-| R-10 | p90 > 2× limit after 20 images | RED "too slow, stopped" + LAT. | S |
+| R-10 | p90 > 2× limit after 20 images | Only while images are still left (the stop saves time; on the last image the normal latency gate decides, score kept). RED "too slow, stopped" + LAT. If the hub PC was busy during the run (the R-31 echo check), GREY "server busy" instead: never the student's fault. | S, A |
 | R-11 | Wrong frame count or frame id | RED "bad output". | S |
 | R-12 | Wrong types or missing keys | RED "bad output: \<path\>". | S |
 | R-13 | NaN or inf | Box dropped and counted. Not RED. | U |
@@ -318,7 +321,7 @@ UI Playwright.
 | M-12 | COCO preset | Exact pycocotools. If every class is left out: GREY. | parity |
 | M-13 | Rounding | float64 stored, 2 decimals shown. Ranks on full precision. "≈" with 4 decimals on hover. | UI |
 | M-14 | θ changed mid-challenge | Recompute, including tie-break and gold borders. | U |
-| M-15 | Bootstrap | B = 1000, fixed seed, hidden below 30 images. Overlapping intervals show "statistically tied". | U |
+| M-15 | Bootstrap | B = 1000, fixed seed, hidden below 30 images. Overlapping intervals show "statistically tied". Computed and tested in `hub/scoring/bootstrap.py`; not yet shown on the board (known issue in CHUB-REL). | U |
 | M-16 | Latency in the score | Gate only (as SN44). | — |
 
 ## W — Window & ranking
@@ -359,6 +362,7 @@ UI Playwright.
 | T-12 | Teacher clears an exclusion | Streak 0. Audited and announced. | A |
 | T-13 | Excluded active commit | Not run in live evals. | E |
 | T-14 | Dot colours | Green, white, yellow, red, red-x, grey. | UI |
+| T-15 | Choosing the speed limit | Control shows what this hub PC measured in the last 3 live evals (median p95 of the runs with a verdict, at least 5 runs) and suggests 2× that, rounded up to 50 ms, with how many runs were over the current limit. Teacher only. | A, UI |
 
 ## B — Tie-break
 | ID | Case | Rule | Test |
@@ -407,7 +411,8 @@ UI Playwright.
 | F-18 | Settings changed after end | Scoring settings: re-score from stored predictions. Runtime settings: nothing re-run. | U |
 | F-19 | Reveal | After finalize, entrant members (and validators) see their final score and per-class results. The final pool's images, GT and logs only if the reveal flag is on; those images are marked revealed. | E |
 | F-20 | Class missing from the final pool | Warning at open. Left out of the final mAP. | U |
-| F-21 | No final results at all | Finalize allowed, with an empty ranking. | U |
+| F-21 | No final results at all | Ending goes straight to final review when there is nothing to run (no models, empty final pool); Finalize is allowed, with an empty ranking. | U, A |
+| F-22 | Grades CSV | Board › Final (teacher) and Control › More tools › Grades offer the grade export (GR-27) in both individual and group mode. | UI |
 
 ## D — GT images & labels
 | ID | Case | Rule | Test |
@@ -470,6 +475,8 @@ UI Playwright.
 | D-56 | Send to a pool | Uses `assign_pool` unchanged: all or nothing, 409 `pool_guard` lists every failure (D-34, I-07, I-12, V-08, V-09). The final pool is refused once locked. | A |
 | D-57 | Delete in bulk | Each image follows D-33 (retired while referenced, purged when not). A locked final image is skipped with `final_locked`. The answer lists the result per image. | A |
 | D-58 | Library listing | Paged, newest first, with the counts per label status of the whole folder. Opening a final pool view is audited (A-07). Library routes are teacher only. | A |
+| D-59 | Select all in the library | Ctrl+A selects every picture of the open folder, status filter and search (all ids from `GET /api/library/ids`, up to its cap), not only the tiles loaded so far: the bar says "128 selected" and Mark reviewed, Move, Send and Remove act on all of them. A changed folder, filter or search clears the selection; after an action only ids still in that list stay selected. Accept/Reject of validator photos first load the remaining pages. | UI |
+| D-60 | Send to a pool with some photos refused | Nothing is sent (D-56: all or nothing, so a pool never gets half a selection by surprise). The dialog lists each refused photo with the reason and offers **Send the N others** (the rest of the selection). | UI |
 
 ## V — Validator contributions
 | ID | Case | Rule | Test |
@@ -488,6 +495,7 @@ UI Playwright.
 | V-12 | Notifications | Teacher: coalesced hourly. Contributor: per batch. | A |
 | V-13 | Retry or double click | Idempotent by (contributor, sha). | A |
 | V-14 | Withdraw | While pending only. | A |
+| V-15 | Contribute page is for validators | The Contribute tab and page belong to validators (their photos go to the teacher's inbox). A teacher does not see the tab and opening its address shows the normal "Page not found", not a red "Not found" under a working-looking form. | UI |
 
 ## H — Channel & notifications
 | ID | Case | Rule | Test |
@@ -572,7 +580,7 @@ UI Playwright.
 | O-19 | Config error | Exit code 3, no restart loop. | F |
 | O-20 | Two hubs on one data folder | Lock file; the second exits. | F |
 | O-21 | WSL distro stopped | Boot task plus keep-alive. Missed evals are not back-filled. | X |
-| O-22 | Reboot during an eval | Lease recovery: resume or GREY. | F |
+| O-22 | Reboot during an eval | Lease recovery at start and every 30 s while running: resume or GREY. A stuck eval (deadline passed, no live job) never blocks an upgrade (O-44). | F |
 | O-23 | Power loss during a write | FULL sync. tmp → fsync → rename. `quick_check` at start. | F |
 | O-24 | Sleep, WSL clock drift | Never-sleep on AC. Monotonic gap logged. | F |
 | O-25 | Out of memory | Hub protected, containers killed first. | S |
@@ -592,13 +600,13 @@ UI Playwright.
 | O-39 | Backup while running | Online backup, then referenced files and config, plus a manifest and integrity check. | F |
 | O-40 | Nightly backup target missing | Banner and retry. 7 daily + 4 weekly. Warning if on the same disk. | F |
 | O-41 | Backup holds the token and hidden GT | Teacher only (no web download), file 0600, audited. Optional passphrase (Admin › Health, or `--passphrase`): AES-256-GCM in 1 MB chunks, scrypt key, every chunk authenticated with its number and a last-chunk mark; checked by decrypting once before it is kept. Restore asks for it; a wrong passphrase, a changed byte or a cut-off file is refused and nothing changes; the decrypted copy is removed. | A |
-| O-42 | Restore on another machine | New machine_id → calibrate before evals. Sessions reset. | X |
+| O-42 | Restore on another machine | New machine_id → calibrate before evals. Sessions reset. Snapshot folders are not in a backup; they are rebuilt from the backed-up files the first time an eval needs them. | X |
 | O-43 | Backup from a newer version | Refused. Older versions are migrated. | A |
 | O-44 | Upgrade from USB | Not during an eval or the final. Backup first. Transactional migrations. Running challenges keep their sandbox image. `chub rollback`. | X |
-| O-45 | Old JS in the browser | Versioned assets. A version mismatch reloads the page. | UI |
-| O-46 | Logs | 5 × 5 MB rotation. Run logs 64 KB. | U |
+| O-45 | Old JS in the browser | Versioned assets. A version mismatch reloads the page. A page file that fails to load (busy hub, hub just updated) is tried once more, then the page says it could not be loaded, with Reload — never "Page not found" for a page that exists. | UI |
+| O-46 | Logs | 5 × 5 MB rotation. Run logs 64 KB. Secrets in request addresses (the TV key `k=`, `token=`) are hidden in the access log and the diagnostics zip. | U |
 | O-47 | Retention | Predictions 180 days after finalize. Rejected inbox 30 days. Audit and summaries forever. | A |
-| O-48 | Time zone | Site TZ (default from the OS). Label shown. DST-safe. | U |
+| O-48 | Time zone | Site TZ (default from the OS) decides eval hours and the daily commit limit. Times on screen are in the viewer's time zone; when it differs from the hub PC's, Control and Health say so (both zones named). DST-safe. | U, UI |
 | O-49 | Clock jump past the end | Pause and ask the teacher. | F |
 | O-50 | CSV export | UTF-8 BOM, CRLF, formula-injection guard. | U |
 | O-51 | Text keys missing | Shipped defaults, then the humanized key. Bad JSON → defaults plus a banner. | UI |
@@ -608,6 +616,8 @@ UI Playwright.
 | O-55 | Engine crash during an eval | One retry, then GREY. | F |
 | O-56 | Thermal or load drift | Recalibrate every 20 evals. Banner above 15% drift. | S |
 | O-57 | Diagnostics | Zip with no secrets. | A |
+| O-58 | One text, one place | No key exists in both `en.json` and `en.teacher.json` (the loader merges them into one table, so the teacher wording would replace the student wording everywhere). A teacher-only variant gets its own key (`gogs.admin_url_hint`). | U |
+| O-59 | Top bar width | The header never makes the page scroll sideways at any width from 861 px up, also for a teacher in a group challenge (7 tabs) with a Chat badge and a long challenge name. Below 1240 px the site name goes, TV shows only its icon and tabs get tighter; below 1000 px the tab icons go too (below 861 px the tabs move to the bottom bar). | UI |
 
 # Appendix B — State machines (enforced in code; any other transition = error + audit)
 

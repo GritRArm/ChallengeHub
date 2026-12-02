@@ -1,0 +1,114 @@
+{
+ "dg-context": {
+  "description": "System context: students, validators, teacher, TV, Gogs, school IT and the USB folder around the hub, all on a LAN with no internet.",
+  "source": "src/dg-context.dot"
+ },
+ "dg-deploy-lan": {
+  "description": "School LAN with the real addresses: hub PC 192.168.45.10:8090, Gogs 192.168.45.220:3000, classroom, teacher and TV PCs.",
+  "source": "src/dg-deploy-lan.dot"
+ },
+ "dg-deploy-windows": {
+  "description": "Windows hub PC: firewall rule, port forwarding, keep-alive scheduled task and the WSL2 distro that holds the hub and the engine.",
+  "source": "src/dg-deploy-windows.dot"
+ },
+ "dg-components": {
+  "description": "Building blocks of the hub process: web app, scheduler, repo watch, job queue, evals and board, scoring, Gogs client, sandbox driver, database, plus Gogs and the sandbox engine.",
+  "source": "src/dg-components.dot"
+ },
+ "dg-folders": {
+  "description": "Installed folders on the hub PC (/opt/challenge-hub), the USB folder and the Windows folder C:\\ChallengeHub.",
+  "source": "src/dg-folders.py"
+ },
+ "dg-er-database": {
+  "description": "Main tables and relations of the database (key columns only).",
+  "source": "src/dg-er-database.dot"
+ },
+ "dg-seq-signup": {
+  "description": "Sequence: sign-up, Gogs link with the .verify file, approval by the teacher.",
+  "source": "src/dg-seq-signup.py"
+ },
+ "dg-seq-commit": {
+  "description": "Sequence: commit with fetch, file checks, load test and activation.",
+  "source": "src/dg-seq-commit.py"
+ },
+ "dg-seq-eval": {
+  "description": "Sequence: one eval cycle from slot to frozen eval, sandbox runs, scoring and board snapshot.",
+  "source": "src/dg-seq-eval.py"
+ },
+ "dg-seq-final": {
+  "description": "Sequence: end of the challenge, final eval, final review and finalize.",
+  "source": "src/dg-seq-final.py"
+ },
+ "dg-seq-poll": {
+  "description": "Sequence: the one poll made by the leader browser tab and shared with the other tabs.",
+  "source": "src/dg-seq-poll.py"
+ },
+ "dg-sandbox": {
+  "description": "One sandbox run: container limits, request/reply protocol and images streamed one by one.",
+  "source": "src/dg-sandbox.dot"
+ },
+ "dg-scoring": {
+  "description": "Scoring: parse, match, mAP and FP pillars, raw score, theta/beta, window score and rank.",
+  "source": "src/dg-scoring.dot"
+ },
+ "dg-tiebreak": {
+  "description": "Tie-break: same hash, recent and historical samples, grouping by anchors and first-seen.",
+  "source": "src/dg-tiebreak.dot"
+ },
+ "dg-states-challenge": {
+  "description": "State machine of a challenge (Appendix B), with code-only transitions dashed.",
+  "source": "src/dg-states-challenge.dot"
+ },
+ "dg-states-commit": {
+  "description": "State machine of a commit.",
+  "source": "src/dg-states-commit.dot"
+ },
+ "dg-states-eval": {
+  "description": "State machine of an eval, from slot to done, partial, not counted, re-scoring or deleted.",
+  "source": "src/dg-states-eval.dot"
+ },
+ "dg-states-user": {
+  "description": "State machines of a user account (status) and of the Gogs link.",
+  "source": "src/dg-states-user.dot"
+ },
+ "dg-states-image": {
+  "description": "State machine of a ground-truth image, with code-only states dashed.",
+  "source": "src/dg-states-image.dot"
+ },
+ "dg-security-layers": {
+  "description": "Four security layers from the network down to the sandbox container.",
+  "source": "src/dg-security-layers.dot"
+ },
+ "dg-threat-model": {
+  "description": "Trust boundaries with the five threat sources and what stops each.",
+  "source": "src/dg-threat-model.dot"
+ },
+ "dg-ui-map": {
+  "description": "Page map per role: signed out, waiting, every role, student, validator, teacher, TV link.",
+  "source": "src/dg-ui-map.dot"
+ },
+ "dg-test-levels": {
+  "description": "Test levels from unit tests to the offline rehearsal and overnight run.",
+  "source": "src/dg-test-levels.dot"
+ },
+ "x-states-result": {
+  "description": "Extra: state machine of one eval result (queued, running, ok, own fault, grey).",
+  "source": "src/x-states-result.dot"
+ },
+ "x-states-job": {
+  "description": "Extra: state machine of a background job (plan versus code).",
+  "source": "src/x-states-job.dot"
+ },
+ "x-states-label": {
+  "description": "Extra: life of the label versions of one image.",
+  "source": "src/x-states-label.dot"
+ },
+ "x-states-message": {
+  "description": "Extra: state machine of a chat message.",
+  "source": "src/x-states-message.dot"
+ },
+ "x-states-group": {
+  "description": "Extra: state machine of a group.",
+  "source": "src/x-states-group.dot"
+ }
+}

@@ -1,0 +1,30 @@
+// The school LAN: addresses used in the rehearsal and in the manuals.
+digraph lan {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.55, ranksep=1.1, size="8.4,8"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.09"];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+
+  subgraph cluster_lan {
+    label="School LAN 192.168.45.0/24 (no route to the internet)"; labeljust=l; fontsize=13; fontcolor="#1F2937";
+    style="rounded,dashed"; color="#9CA3AF"; margin=20;
+
+    pcs  [label="Classroom PCs\nChrome / Edge / Firefox / Safari\n(students and validators)"];
+    tpc  [label="Teacher PC\n(browser)"];
+    tv   [label="TV / projector PC\n(browser on the TV link)"];
+    hub  [label="Hub PC  192.168.45.10\nChallenge Hub on port 8090\nLinux, or Windows with WSL2", fillcolor="#0F766E", color="#0F766E", fontcolor="white", fontsize=14, margin="0.22,0.14"];
+    gogs [label="Gogs server  192.168.45.220\nport 3000, run by school IT\naccount: challenge-bot"];
+    {rank=same; pcs; tpc; tv}
+    {rank=same; hub; gogs}
+  }
+
+  net [label="Internet", shape=box, style="rounded,dashed", color="#9CA3AF", fontcolor="#9CA3AF", fillcolor="white"];
+  usb [label="USB folder\n(install files)", style="rounded,filled", fillcolor="white"];
+
+  pcs -> hub  [label="open  http://192.168.45.10:8090"];
+  tpc -> hub;
+  tv  -> hub  [label="TV link"];
+  pcs -> gogs [label="git push\nhttp://192.168.45.220:3000", style=dashed];
+  hub -> gogs [label="challenge-bot token:\nAPI + git fetch", color="#0F766E", fontcolor="#0F766E", penwidth=1.6, constraint=false];
+  usb -> hub  [label="installed once", style=dashed];
+  net -> hub  [label="not connected", style=dotted, color="#9CA3AF", fontcolor="#9CA3AF", arrowhead=tee];
+}

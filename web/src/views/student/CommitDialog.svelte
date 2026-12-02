@@ -9,7 +9,7 @@
   import Modal from '../../lib/components/Modal.svelte';
   import CopyBtn from '../../lib/components/CopyBtn.svelte';
   import { real } from '../../lib/api/client';
-  import { t } from '../../lib/i18n.svelte';
+  import { t, hasText } from '../../lib/i18n.svelte';
   import { reasonText, FINISHED } from '../../lib/commitText';
   import { uid } from '../../lib/uid';
 
@@ -30,16 +30,25 @@
       track(r.commit.id, r.commit.st, r.commit.reason_code, r.commit.reason_detail);
     } catch (e) { err = (e as Error).message; }
   }
+  let far = 0;                  // the furthest step seen while following the commit
+  let failAt = $state(0);       // where a refusal happened, for the red cross (by its reason; the poll can miss steps)
+  function stageOf(rc: string): number {
+    if (!rc) return far;
+    if (hasText(`errors.load_${rc}`) || /import_error|^init_|^load_|^oom|too_slow|timeout|crash|bad_output|protocol/.test(rc)) return STEPS.indexOf('load_test');
+    if (hasText(`errors.fetch_${rc}`) || /^fetch|^gogs|owner|^repo_|sha_unreachable|^no_access/.test(rc)) return STEPS.indexOf('fetching');
+    return STEPS.indexOf('checking');
+  }
   function track(id: number, s: string, rc = '', rd = '') {
     st = s;
-    if (FINISHED.includes(s)) { phase = 'done'; reason = reasonText(rc, rd); ondone(); return; }
+    if (STEPS.includes(s)) far = Math.max(far, STEPS.indexOf(s));
+    if (FINISHED.includes(s)) { phase = 'done'; reason = reasonText(rc, rd); if (s !== 'active') failAt = stageOf(rc); ondone(); return; }
     timer = window.setTimeout(async () => {
       try { const c = (await real.commit(id)).commit; track(id, c.state, c.reason_code, c.reason_detail); } catch (e) { err = (e as Error).message; phase = 'done'; st = 'fetch_failed'; }
     }, 1500);
   }
   $effect(() => () => clearTimeout(timer));
   const ok = $derived(st === 'active');
-  const idx = $derived(Math.max(0, STEPS.indexOf(st)));
+  const idx = $derived(phase === 'done' && !ok ? failAt : Math.max(0, STEPS.indexOf(st)));
 </script>
 
 <Modal title={t('commit.dialog_title')} onclose={phase === 'working' ? () => {} : onclose}>

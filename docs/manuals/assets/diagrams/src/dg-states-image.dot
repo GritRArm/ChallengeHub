@@ -1,0 +1,31 @@
+// Picture (GT image) states, docs/plan.md Appendix B, plus the states the code adds (dashed).
+digraph image {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.5; ranksep=0.6; size="8.4,9.5"; labelloc=b; labeljust=l; fontsize=11.5;
+  label="Final-pool guard: not revealed, no contributor conflict, cluster not in another pool,\nlabel reviewed, and before the end time. Leaving 'accepted' takes the image out of its pools.\nDashed: states and arrows the code adds to Appendix B.";
+  inbox    [label="inbox"];
+  labeling [label="labeling"];
+  review   [label="review"];
+  accepted [label="accepted\n(label reviewed)"];
+  in_pool  [label="in a pool\nSample / Live / Final", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  revealed [label="revealed\n(never cleared)"];
+  retired  [label="retired"];
+  purged   [label="purged"];
+  rejected [label="rejected\n(reason needed)", style="rounded,dashed,filled"];
+  quarantine [label="quarantine\n(30 days)", style="rounded,dashed,filled"];
+
+  inbox -> labeling [label="first label saved"];
+  labeling -> review [label="submit for review"];
+  review -> accepted [label="label reviewed"];
+  review -> labeling [label="send back", constraint=false];
+  accepted -> in_pool [label="send to a pool"];
+  accepted -> labeling [label="un-review", style=dashed, constraint=false];
+  in_pool -> revealed [label="eval shown to\nstudents / after finalize"];
+  accepted -> retired [label="retire (also from\nmost other states)", style=dashed];
+  retired -> purged [label="only when no eval\nuses it"];
+  review -> rejected [label="reject (also from\ninbox, labeling)", style=dashed];
+  review -> quarantine [label="quarantine (from\nmost states)", style=dashed];
+  quarantine -> purged [label="after 30 days", style=dashed];
+}

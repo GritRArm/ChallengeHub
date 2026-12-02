@@ -826,7 +826,13 @@ def idle_check(cfg: config.Config) -> list[str]:
         return []
     _open_db(cfg)
     busy = []
-    n = db.scalar("SELECT count(*) FROM evals WHERE state IN ('running','rescoring')", default=0)
+    # An eval whose deadline passed and that has no live job left is stuck after a crash, not running: it must not
+    # block the upgrade that brings the fix (found in the offline rehearsal); the hub closes it as "server restart".
+    now = clock.iso()
+    n = db.scalar("SELECT count(*) FROM evals e WHERE e.state='rescoring' OR (e.state='running' AND ("
+                  " e.deadline_at IS NULL OR e.deadline_at > ? OR EXISTS (SELECT 1 FROM jobs j JOIN eval_results r"
+                  " ON j.idem_key = 'eval_run:' || r.id WHERE r.eval_id = e.id AND (j.state = 'queued' OR"
+                  " (j.state = 'running' AND j.lease_until > ?)))))", (now, now), default=0)
     if n:
         busy.append(f"{n} evaluation(s) are running")
     n = db.scalar("SELECT count(*) FROM challenges WHERE state IN ('ending','final_running')", default=0)
@@ -839,7 +845,9 @@ def upgrade_guard(cfg: config.Config, *, force: bool = False) -> dict:
     """Run before files are replaced: refuse during an eval or the final, then take a backup (O-44)."""
     busy = idle_check(cfg)
     if busy and not force:
-        raise OpsError("Not now: " + "; ".join(busy) + ". Wait until they finish (or pause the challenge), then try again.")
+        raise OpsError("Not now: " + "; ".join(busy) + ". Wait until they finish (or pause the challenge), then try again."
+                       " If the board shows an eval running much longer than usual, restart the hub first"
+                       " (chub stop, then chub start): that closes an eval left behind by a crash.")
     out = {"backup": None}
     if cfg.db_path.exists():
         bdir = home() / "backups"
@@ -1030,7 +1038,8 @@ def diagnostics(cfg: config.Config, dest: str | Path | None = None) -> dict:
     else:
         d.mkdir(parents=True, exist_ok=True)
         out = d / f"chub-diagnostics-{stamp}.zip"
-    scrub = lambda s: SECRET_VALUE.sub(r"\1\2<hidden>", s)
+    from .logsafe import hide
+    scrub = lambda s: hide(SECRET_VALUE.sub(r"\1\2<hidden>", s))      # also ?k= / &token= in old log lines
 
     def run(cmd, t=10):
         try:

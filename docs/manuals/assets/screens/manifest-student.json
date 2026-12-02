@@ -1,0 +1,258 @@
+{
+  "account-gogs.png": {
+    "shows": "Settings > Gogs account of a student whose Gogs is verified",
+    "how": "fresh hub (python -m hub serve), default theme; student 'nina' approved by the teacher"
+  },
+  "appearance.png": {
+    "shows": "Settings > Appearance: theme gallery, accent, density, text size, motion",
+    "how": "demo copy (python -m hub demo); student amara, default theme (Midnight Glass)"
+  },
+  "auth-change-password.png": {
+    "shows": "forced password change after the teacher reset the password",
+    "how": "fresh hub (python -m hub serve), default theme; teacher reset the password (API), student signed in with the temporary one"
+  },
+  "auth-pending-code.png": {
+    "shows": "the same after Get my code: the .verify file name and the code",
+    "how": "fresh hub (python -m hub serve), default theme; code issued by the real hub"
+  },
+  "auth-pending-verified.png": {
+    "shows": "Gogs verified while the account still waits for approval",
+    "how": "fresh hub (python -m hub serve), default theme; .verify pushed to repo tv-verify in the Gogs container"
+  },
+  "auth-pending.png": {
+    "shows": "'Waiting for approval' with the three Gogs steps (before Get my code)",
+    "how": "fresh hub (python -m hub serve), default theme; student signed up in the browser, real Gogs"
+  },
+  "auth-rejected.png": {
+    "shows": "a rejected sign-up: the teacher's reason and 'Fix the details and apply again'",
+    "how": "fresh hub (python -m hub serve), default theme; teacher rejected with a reason (API), student signed in"
+  },
+  "auth-setup-wrong-code.png": {
+    "shows": "first-start page after a wrong setup code",
+    "how": "fresh hub (python -m hub serve), default theme; wrong code submitted"
+  },
+  "auth-setup.png": {
+    "shows": "first-start page: setup code, name, nickname, user name, password",
+    "how": "fresh hub (python -m hub serve), default theme; fields filled with example values"
+  },
+  "auth-signin-throttled.png": {
+    "shows": "sign-in refused after too many wrong tries on one account",
+    "how": "fresh hub (python -m hub serve), default theme; 6 wrong tries on account 'dana' (5 by API, the 6th in the browser)"
+  },
+  "auth-signin-wrong.png": {
+    "shows": "sign-in after a wrong password",
+    "how": "fresh hub (python -m hub serve), default theme; one wrong password"
+  },
+  "auth-signin.png": {
+    "shows": "sign-in page",
+    "how": "fresh hub (python -m hub serve), default theme"
+  },
+  "auth-signup-errors.png": {
+    "shows": "sign-up with invalid values: the message above the button",
+    "how": "fresh hub (python -m hub serve), default theme; invalid user name / Gogs address / short password submitted"
+  },
+  "auth-signup.png": {
+    "shows": "sign-up form, empty (class list filled)",
+    "how": "fresh hub (python -m hub serve), default theme; two classes made by the teacher"
+  },
+  "challenge-page.png": {
+    "shows": "a challenge page before joining: Join, the rules, classes",
+    "how": "demo copy (python -m hub demo), default theme; student ben (not joined)"
+  },
+  "challenges.png": {
+    "shows": "the challenge list",
+    "how": "demo copy (python -m hub demo), default theme; student kenji"
+  },
+  "chat-channel-tools.png": {
+    "shows": "the shield menu of a channel: lock, slow mode, muted list",
+    "how": "demo copy (python -m hub demo), default theme; teacher, shield button of #general clicked"
+  },
+  "chat-emoji.png": {
+    "shows": "the emoji picker next to the message box (search, categories)",
+    "how": "demo copy (python -m hub demo), default theme; student aiko"
+  },
+  "chat-moderation.png": {
+    "shows": "teacher tools on a message (react, reply, pin, history, mute author, delete)",
+    "how": "demo copy (python -m hub demo), default theme; teacher, mouse over a student's message"
+  },
+  "chat-phone.png": {
+    "shows": "chat on a phone (390 x 844, scale 2)",
+    "how": "demo copy (python -m hub demo), default theme; student aiko, phone viewport"
+  },
+  "chat-photo.png": {
+    "shows": "the photo viewer over a chat message with photos (previous / next, open full picture, close)",
+    "how": "demo copy (python -m hub demo), default theme; student aiko, first photo clicked"
+  },
+  "chat-search.png": {
+    "shows": "message search opened with Ctrl+K, with results",
+    "how": "demo copy (python -m hub demo), default theme; student aiko, search word 'model'"
+  },
+  "chat.png": {
+    "shows": "the chat page: channels on the left, messages, people on the right",
+    "how": "demo copy (python -m hub demo), default theme; student aiko, channel #general"
+  },
+  "gogs-applications.png": {
+    "shows": "Gogs: Settings > Applications (token step 3)",
+    "how": "copied from static/preview/gogs/g3-applications.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "gogs-collaborator.png": {
+    "shows": "Gogs: Settings > Collaboration of the private repo with challenge-bot as a Read collaborator",
+    "how": "Gogs 0.14.4 container; collaborator added with Read permission (API call with the student's token)"
+  },
+  "gogs-generate-token.png": {
+    "shows": "Gogs: Generate New Token (token step 4)",
+    "how": "copied from static/preview/gogs/g4-generate-new-token.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "gogs-it-create-account.png": {
+    "shows": "Gogs Admin Panel > Create New Account (challenge-bot)",
+    "how": "copied from static/preview/gogs/it-1-create-account.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "gogs-new-repo.png": {
+    "shows": "Gogs: a student creating a repository (name, Private ticked)",
+    "how": "Gogs 0.14.4 container (tests/e2e/gogs_dev.py), signed in as a student, form filled, nothing submitted; button ringed; full page"
+  },
+  "gogs-signin.png": {
+    "shows": "Gogs sign-in page (token step 1)",
+    "how": "copied from static/preview/gogs/g1-sign-in.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "gogs-token-name.png": {
+    "shows": "Gogs: the token name field (token step 5)",
+    "how": "copied from static/preview/gogs/g5-token-name.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "gogs-token-shown.png": {
+    "shows": "Gogs: the token shown once, to copy (token step 6; token of a throw-away container)",
+    "how": "copied from static/preview/gogs/g6-copy-token.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "gogs-verify-file.png": {
+    "shows": "Gogs: the .verify file in the tv-verify repo (the code is an example)",
+    "how": "Gogs 0.14.4 container; .verify pushed with the example code CHUB-E5MG-K42K"
+  },
+  "gogs-your-settings.png": {
+    "shows": "Gogs: the account menu, Your Settings (token step 2)",
+    "how": "copied from static/preview/gogs/g2-your-settings.png (real screenshot of the Gogs 0.14.4 container, 1180x700)"
+  },
+  "group-page.png": {
+    "shows": "the student's group page: members, leader badge, Make leader, Gogs organization link",
+    "how": "demo copy (python -m hub demo), default theme; student felix, leader of group Foxes in 'Team Vision Cup'"
+  },
+  "home-student.png": {
+    "shows": "student Home: next eval, rank, score, counted evals, latest evals, leaders",
+    "how": "demo copy (python -m hub demo), default theme; student kenji"
+  },
+  "home-validator.png": {
+    "shows": "validator desk: the five tools, next eval, leaders",
+    "how": "demo copy (python -m hub demo), default theme; validator hana"
+  },
+  "kit.png": {
+    "shows": "the student kit page",
+    "how": "demo copy (python -m hub demo), default theme; student kenji"
+  },
+  "model-check.png": {
+    "shows": "the repo check result: the files, the checks and the sample images",
+    "how": "demo copy (python -m hub demo), default theme; Check repo on branch master of kenji"
+  },
+  "model-commit-active.png": {
+    "shows": "the commit dialog: 'Your model is active'",
+    "how": "demo copy (python -m hub demo), default theme; branch 'improved'"
+  },
+  "model-commit-dialog.png": {
+    "shows": "the commit dialog following the steps (requested, fetching, checking, test start-up, active)",
+    "how": "demo copy (python -m hub demo), default theme; screenshot taken right after Commit was confirmed"
+  },
+  "model-commit-rejected.png": {
+    "shows": "a rejected commit with its reason in plain words",
+    "how": "demo copy (python -m hub demo), default theme; branch 'broken' (its miner raises an error at start-up)"
+  },
+  "model-page.png": {
+    "shows": "My model: active model, branches with Check repo and Commit, commit history",
+    "how": "demo copy (python -m hub demo), default theme; student kenji"
+  },
+  "term-backup.png": {
+    "shows": "chub backup writing one .chubbak file (with the same-disk warning) and chub restore putting it back",
+    "how": "real text drawn as a terminal window (plain text, no colours added); text = real output of `python -m hub.ops backup` and `restore`, the code that `chub backup` / `chub restore` run, on a throw-away data folder /tmp/chub-term/data (the container of the offline hub was not touched); the chub wrapper's own 'Starting the hub again ...' line is not in it; prompt lines added"
+  },
+  "term-help.png": {
+    "shows": "chub help: every chub command",
+    "how": "real text drawn as a terminal window (plain text, no colours added); text = output of `docker exec chub-lan-hub bash -lc \"chub help\"` (the offline rehearsal hub, read-only command); the prompt line is added"
+  },
+  "term-install-linux.png": {
+    "shows": "install.sh output on a computer without a hub: five steps, all PASS, the web address and the setup code",
+    "how": "real text drawn as a terminal window (plain text, no colours added); text = /var/tmp/chub-rehearsal/install.log (first install of the offline rehearsal), unchanged except the one-time setup code, which is shown as XXXXXX-XXXXXX-XXXXXX; the prompt line is added"
+  },
+  "term-install-refused.png": {
+    "shows": "install.sh refusing to change anything while an evaluation is running: 'Not now: 1 evaluation(s) are running ...'",
+    "how": "real text drawn as a terminal window (plain text, no colours added); text = /var/tmp/chub-rehearsal/repair2.log (the repair run that was refused during a live eval; repair.log is the successful repair), unchanged; the prompt line is added"
+  },
+  "term-selftest.png": {
+    "shows": "chub selftest: the sandbox checks, all PASS, and the RESULT line",
+    "how": "real text drawn as a terminal window (plain text, no colours added); text = output of `docker exec chub-lan-hub bash -lc \"chub selftest\"` (the offline rehearsal hub, read-only command); the prompt line is added"
+  },
+  "term-status.png": {
+    "shows": "chub status: services, web address, version, data folder, port, last selftest, latest backup",
+    "how": "real text drawn as a terminal window (plain text, no colours added); text = output of `docker exec chub-lan-hub bash -lc \"chub status\"` (the offline rehearsal hub, read-only command); the prompt line is added"
+  },
+  "theme-aurora.png": {
+    "shows": "the board in the Aurora theme",
+    "how": "demo copy (python -m hub demo); student amara, theme Aurora chosen on Settings > Appearance"
+  },
+  "theme-carbon.png": {
+    "shows": "the board in the Carbon theme",
+    "how": "demo copy (python -m hub demo); student amara, theme Carbon chosen on Settings > Appearance"
+  },
+  "theme-paper.png": {
+    "shows": "the board in the Paper theme",
+    "how": "demo copy (python -m hub demo); student amara, theme Paper chosen on Settings > Appearance"
+  },
+  "theme-projector.png": {
+    "shows": "the board in the Projector theme",
+    "how": "demo copy (python -m hub demo); student amara, theme Projector chosen on Settings > Appearance"
+  },
+  "user-menu.png": {
+    "shows": "the account menu opened from the avatar, top right",
+    "how": "demo copy (python -m hub demo); student amara, default theme, on the board"
+  },
+  "val-code.png": {
+    "shows": "Validator Code: an entrant's commits and miner.py with line numbers",
+    "how": "demo copy (python -m hub demo), default theme; validator hana, entrant Minsu, miner.py opened"
+  },
+  "val-contribute.png": {
+    "shows": "Validator Contribute photos: consent box, drop area, My contributions",
+    "how": "demo copy (python -m hub demo), default theme; validator hana"
+  },
+  "val-flags.png": {
+    "shows": "Validator Flags: open flags (copied code, seen elsewhere) and Raise a flag",
+    "how": "demo copy (python -m hub demo), default theme; validator hana"
+  },
+  "val-notes.png": {
+    "shows": "Validator Mentor notes: notes already written for one entrant and the box for a new one",
+    "how": "demo copy (python -m hub demo), default theme; validator hana, entrant Zoe (a note by the teacher)"
+  },
+  "val-rerun.png": {
+    "shows": "Validator Audit re-run: stored results with Re-run buttons and the outcome of one re-run",
+    "how": "demo copy (python -m hub demo), default theme; validator hana, first Re-run clicked"
+  },
+  "win-firewall.png": {
+    "shows": "install.bat step 5: start-up task, port forwarding, and the question about the Windows firewall rule (local subnet only)",
+    "how": "Illustration (no Windows PC here): drawn as a console window from the real messages in bundle/windows/*.ps1 and *.bat; the values (Windows build, memory, disk, address) are examples; the answers typed after the questions are 'y'; the installer's own wording"
+  },
+  "win-install.png": {
+    "shows": "install.bat window: the checks 1 to 4 (PC, Windows features, WSL, the chub distro), each with PASS",
+    "how": "Illustration (no Windows PC here): drawn as a console window from the real messages in bundle/windows/*.ps1 and *.bat; the values (Windows build, memory, disk, address) are examples; colours as Write-Pass / Write-Step in chub-common.ps1 (green, cyan)"
+  },
+  "win-selftest.png": {
+    "shows": "selftest.bat report with PASS, WARN and FAIL lines, the 'What to do' text and the RESULT line",
+    "how": "Illustration (no Windows PC here): drawn as a console window from the real messages in bundle/windows/*.ps1 and *.bat; the values (Windows build, memory, disk, address) are examples; this one shows a PC check where virtualization is off (FAIL) and 6 GB of memory (WARN), before the hub is installed"
+  },
+  "x-chat-photo-message.png": {
+    "shows": "a chat message with two photos",
+    "how": "demo copy (python -m hub demo), default theme; student aiko sent two demo pictures"
+  },
+  "x-model-commit-confirm.png": {
+    "shows": "the commit dialog before sending: branch, commit id, message, commits left today",
+    "how": "demo copy (python -m hub demo), default theme; branch 'improved'"
+  },
+  "x-win-selftest-pass.png": {
+    "shows": "selftest.bat after the installation: the hub part of the report, all PASS (shortened: the sandbox lines are a selection)",
+    "how": "Illustration (no Windows PC here): drawn as a console window from the real messages in bundle/windows/*.ps1 and *.bat; the values (Windows build, memory, disk, address) are examples; the sandbox lines are a selection of the ones `chub selftest` prints"
+  }
+}

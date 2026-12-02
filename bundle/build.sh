@@ -88,7 +88,8 @@ rm -rf "$R/python/lib/python3.12/test" "$R/python/lib/python3.12/idlelib" "$R/py
 # app code
 for d in hub static sandbox_image docs student_kit; do
   mkdir -p "$R/app/$d"
-  tar -C "$REPO/$d" --exclude='__pycache__' --exclude='*.pyc' -cf - . | tar -C "$R/app/$d" -xf -
+  # docs/manuals (sources, screenshots, build pages) stays out of the app: the finished PDF/Word go to $DEST/manuals
+  tar -C "$REPO/$d" --exclude='__pycache__' --exclude='*.pyc' --exclude='./manuals' -cf - . | tar -C "$R/app/$d" -xf -
 done
 cp "$REPO/pyproject.toml" "$R/app/"
 # engine
@@ -125,6 +126,14 @@ install -m 755 "$HERE/linux/install.sh" "$HERE/linux/uninstall.sh" "$DEST/linux/
 install -m 644 "$HERE/linux/preflight.py" "$DEST/linux/"
 cp "$REPO/docs/offline-install.md" "$DEST/README-offline-install.md" 2>/dev/null || echo "  (docs/offline-install.md not found yet)"
 sed "s/@VERSION@/$VERSION/g" "$HERE/START-HERE.txt" | sed 's/$/\r/' > "$DEST/START-HERE.txt"
+# the manuals (built by docs/manuals/tools/build.sh): PDF to read, Word to edit
+if ls "$REPO/docs/manuals/build/"CHUB-*.pdf >/dev/null 2>&1; then
+  mkdir -p "$DEST/manuals"
+  cp "$REPO/docs/manuals/build/"CHUB-*.pdf "$REPO/docs/manuals/build/"CHUB-*.docx "$DEST/manuals/"
+  echo "  manuals: $(ls "$DEST/manuals" | wc -l) files ($(du -sh "$DEST/manuals" | cut -f1))"
+else
+  echo "  (no manuals in docs/manuals/build yet: run docs/manuals/tools/build.sh first)"
+fi
 
 # ------------------------------------------------------------------------------------------------ 5. windows
 if [ "$DO_WSL" = 1 ]; then

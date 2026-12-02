@@ -25,3 +25,6 @@ static/index.html
 # agent worktrees
 .claude/
 /static/preview/
+
+# manuals build output (PDF/Word go into the release; page images are for checking only)
+docs/manuals/build/

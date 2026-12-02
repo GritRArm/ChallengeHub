@@ -414,6 +414,44 @@ def test_O22_reboot_during_eval_resumes_the_job(world, cfg, fake_clock):
     assert db.scalar("SELECT state FROM evals WHERE id=?", (ev["id"],)) in ("done", "partial")
 
 
+def test_O22_fast_restart_with_a_valid_lease_is_recovered_by_the_running_hub(world, cfg, fake_clock):
+    """Found in the offline rehearsal: systemd restarts the hub ~3 s after kill -9, while the dead worker's lease is
+    still valid, so the start-up recovery sees nothing. The running hub's sweep must pick the job up later."""
+    fake_clock.advance(15 * 60)
+    scheduler.tick()
+    ev = db.one("SELECT * FROM evals WHERE kind='live'")
+    job_id = crash_while_leased(cfg, fake_clock)
+    fake_clock.advance(3)                                                  # restarted 3 s later: lease still valid
+    scheduler.recover_on_start()
+    assert db.scalar("SELECT state FROM jobs WHERE id=?", (job_id,)) == "running"
+    fake_clock.advance(130)                                                # the lease runs out while the hub runs
+    scheduler.recover_dead_jobs()                                          # the 30 s sweep
+    assert db.scalar("SELECT state FROM jobs WHERE id=?", (job_id,)) == "queued"      # resume on the same images
+    drain()
+    r = result_of_job(job_id)
+    assert r["state"] in ("ok", "own_fail") and r["category"] != "server"
+    assert db.scalar("SELECT state FROM evals WHERE id=?", (ev["id"],)) in ("done", "partial")
+
+
+def test_L29_fast_restart_past_the_deadline_goes_grey_and_the_next_slot_runs(world, cfg, fake_clock):
+    fake_clock.advance(15 * 60)
+    scheduler.tick()
+    ev = db.one("SELECT * FROM evals WHERE kind='live'")
+    job_id = crash_while_leased(cfg, fake_clock)
+    fake_clock.advance(3)
+    scheduler.recover_on_start()
+    drain()                                                                # the other models finish
+    fake_clock.set(clock.to_ts(ev["deadline_at"]) + 5)                     # the dead job's lease and the deadline pass
+    scheduler.recover_dead_jobs()
+    r = result_of_job(job_id)
+    assert (r["state"], r["category"]) == ("grey", "server_restart")
+    assert db.scalar("SELECT state FROM evals WHERE id=?", (ev["id"],)) in ("done", "partial")
+    n0 = db.scalar("SELECT count(*) FROM evals WHERE kind='live'")
+    fake_clock.advance(15 * 60)
+    scheduler.tick()                                                       # not skipped as busy any more
+    assert db.scalar("SELECT count(*) FROM evals WHERE kind='live'") == n0 + 1
+
+
 def test_O22_second_crash_of_the_same_job_goes_grey(world, cfg, fake_clock):
     fake_clock.advance(15 * 60)
     scheduler.tick()

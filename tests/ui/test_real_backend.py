@@ -239,6 +239,8 @@ def test_commit_flow_active_and_rejected(browser, demo):
     time.sleep(1.2)
     demo.drain()
     page.wait_for_selector("text=This commit was not accepted", timeout=10000)
+    # the red cross sits on the step that failed (fetching), not on "Request sent" (found while writing CHUB-USR)
+    assert page.evaluate("[...document.querySelectorAll('.modal li')].findIndex(li => li.classList.contains('bad'))") == 1
     assert "reachable" in page.inner_text(".modal").lower() or "commit" in page.inner_text(".modal").lower()
     assert errors == []
     ctx.close()

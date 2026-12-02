@@ -269,9 +269,35 @@ def test_C34_snapshot_dir_hardlinks_and_blobs(tmp_path):
         assert p.read_bytes() == blobs.read(f["sha256"])
         assert p.stat().st_ino == blobs.path(f["sha256"]).stat().st_ino        # hard link
     assert not [d for d in snaps.iterdir() if d.name.startswith(".tmp")]
-    # immutable: a second materialisation keeps the existing folder
-    res2 = run(tmp_path, good_files(**{"README.md": "changed"}), blobs=blobs, snapshots_dir=snaps, commit_id=7)
-    assert (snaps / "7" / "README.md").read_text() == "r" and res2.snapshot_dir == snaps / "7"
+    # the same files again: the folder is kept as it is (same hard links)
+    ino = (snaps / "7" / "miner.py").stat().st_ino
+    res2 = run(tmp_path, good_files(**{"README.md": "r"}), blobs=blobs, snapshots_dir=snaps, commit_id=7)
+    assert res2.snapshot_dir == snaps / "7" and (snaps / "7" / "miner.py").stat().st_ino == ino
+
+
+def test_C34_O42_a_stale_folder_under_a_reused_commit_number_is_replaced(tmp_path):
+    """Found while writing CHUB-OPS: commit numbers are reused after a restore, and a folder left from before it was
+    kept, so a new commit could run an old commit's files."""
+    blobs = BlobStore(tmp_path / "blobs")
+    snaps = tmp_path / "snaps"
+    run(tmp_path, good_files(**{"README.md": "old model"}), blobs=blobs, snapshots_dir=snaps, commit_id=7)
+    res = run(tmp_path, good_files(**{"README.md": "new model"}), blobs=blobs, snapshots_dir=snaps, commit_id=7)
+    assert (snaps / "7" / "README.md").read_text() == "new model" and F.snapshot_ok(snaps / "7", res.files, blobs)
+    assert not [d for d in snaps.iterdir() if d.name.startswith(".tmp")]
+
+
+def test_O42_missing_snapshot_is_rebuilt_from_the_stored_files(tmp_path):
+    """A backup holds the files (blobs), not the snapshot folders: after a restore they are rebuilt."""
+    import shutil
+    blobs = BlobStore(tmp_path / "blobs")
+    snaps = tmp_path / "snaps"
+    res = run(tmp_path, good_files(), blobs=blobs, snapshots_dir=snaps, commit_id=9)
+    shutil.rmtree(snaps / "9")
+    p = F.rebuild_snapshot(res.files, blobs, snaps, "9")
+    assert p == snaps / "9" and F.snapshot_ok(p, res.files, blobs)
+    assert (p / "miner.py").read_bytes() == blobs.read(next(f["sha256"] for f in res.files if f["path"] == "miner.py"))
+    gone = dict(res.files[0]); gone["sha256"] = "0" * 64                        # a blob that is not there
+    assert F.rebuild_snapshot([gone], blobs, snaps, "10") is None
 
 
 def test_C34_rejected_commit_stores_nothing(tmp_path):

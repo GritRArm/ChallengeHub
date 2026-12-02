@@ -10,7 +10,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from .. import VERSION, audit, board, challenges, clock, db, entrants
+from .. import VERSION, audit, board, challenges, clock, db, entrants, security
 from ..webutil import ApiError, api, body, fields, not_found, ok, path_int, require_password
 from .challenges import load
 
@@ -327,6 +327,9 @@ def home(request: Request):
         ed = db.get_setting("engine_disk", None) or {}
         if ed.get("state") in ("low", "full"):                                           # O-36
             out["alerts"].append({"kind": "engine_disk_low", "free_gb": ed.get("free_gb"), "paused": ed["state"] == "full"})
+        sr = db.get_setting("signup_refused") or {}                                      # P-17 / S-02
+        if sr.get("last_at", "") >= clock.iso(clock.ts() - 3600) and security.per_ip_enabled():
+            out["alerts"].append({"kind": "signup_refused", "n": sr.get("n", 1)})
         ids_reset = db.get_setting("gogs.ids_reset")                                     # Gogs user ids changed (watch.py)
         if ids_reset:
             out["alerts"].append({"kind": "gogs_ids_reset", **ids_reset})

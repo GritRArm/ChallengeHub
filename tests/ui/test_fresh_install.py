@@ -8,6 +8,7 @@ Run: .venv/bin/python -m pytest -q -p no:cacheprovider tests/ui/test_fresh_insta
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -78,7 +79,7 @@ def test_P30_teacher_home_first_steps_and_no_broken_links(browser, hub):
     ctx.close()
 
 
-def test_P30_admin_pages_without_a_challenge(browser, hub):
+def test_P30_P32_admin_pages_without_a_challenge(browser, hub):
     ctx, p, errors = teacher_page(browser, hub)
     for path, text in (("/admin", "People"), ("/admin/classes", "Classes"), ("/admin/gogs", "Gogs connection"),
                        ("/admin/site", "Site settings"), ("/admin/health", "Health"), ("/admin/audit", "Audit")):
@@ -87,6 +88,11 @@ def test_P30_admin_pages_without_a_challenge(browser, hub):
         assert p.locator("text=Page not found").count() == 0, path
         tabs = p.eval_on_selector_all("main nav.tabs a.tab", "els => els.map(e => e.getAttribute('href'))")
         assert "/admin/entrants" not in " ".join(tabs) and not any("/c//" in t for t in tabs), (path, tabs)
+    # nobody is waiting: People opens on Active, not on an empty Waiting list (rehearsal finding)
+    p.goto(hub.url + "/admin")
+    expect_tab = p.get_by_role("tab", name=re.compile("^Active"))
+    expect_tab.wait_for()
+    p.wait_for_function("() => document.querySelector('[role=tab][aria-selected=true]')?.textContent.trim().startsWith('Active')")
     # the account menu's Admin link
     p.goto(hub.url + "/")
     p.wait_for_selector(".first ol li")
@@ -141,5 +147,20 @@ def test_P30_validator_sees_no_challenge_yet(browser, hub):
     assert [h for h in hrefs(p) if "/c//" in h] == []
     p.click(".nonech a.btn")
     p.wait_for_url("**/challenges")
+    assert errors == []
+    ctx.close()
+
+
+def test_P30_admin_audit_on_a_fresh_hub_asks_for_no_challenge(browser, hub):
+    """Found by the whole-site crawl: /admin/audit asked /api/challenges/ (404) because it has no challenge in its address."""
+    ctx, p, errors = teacher_page(browser, hub)
+    failed = []
+    p.on("response", lambda r: failed.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+    p.goto(hub.url + "/admin/audit")
+    p.wait_for_selector("text=Log intact")
+    p.wait_for_selector("table tbody tr")
+    p.wait_for_timeout(500)
+    assert failed == []
+    assert p.locator("input[type=checkbox]").count() == 0                # "This challenge only" needs a challenge
     assert errors == []
     ctx.close()

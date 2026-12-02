@@ -1,0 +1,24 @@
+// From one miner answer to the board score (docs/plan.md section 7; hub/scoring/*).
+digraph scoring {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=12.5, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.09"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.5; ranksep=0.5;
+  frame [label="Miner answer for one image\n(boxes with class and confidence)", fillcolor="white"];
+  parse [label="1. Parse\nclip boxes to the image; drop NaN, swapped and zero-area boxes\nand bad class numbers; keep the best max-boxes by confidence\nWrong structure = own fault (\"bad output\"), score 0"];
+  match [label="2. Match to the ground truth (per class)\nboxes sorted by confidence; each GT box is used once\nrequired overlap (IoU) depends on object size: 0.30 for tiny, 0.50 for normal, 0.70 for very large\nunmatched boxes are false positives (FP)"];
+  map   [label="mAP pillar (0-100)\nmAP50: mean AP over the classes\nthat have GT in this eval"];
+  fp    [label="FP pillar (0-100)\n100 x max(0, 1 - FPPI / 10)\nFPPI = false positives per image"];
+  raw   [label="3. Raw score = sum of weight x pillar\ndefault: 0.6 x mAP + 0.4 x FP", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  after [label="4. After score = beta x max( max(raw - theta, 0), floor )\ntheta cannot be below what an empty model scores\nthe card shows  raw -> after"];
+  win   [label="5. Window score\nmean of the last K counted evals (grey evals are skipped)\nup to Z zero scores are dropped, never below the minimum evals"];
+  rank  [label="6. Official score once the minimum evals are reached,\notherwise provisional (shown after a slash)\nrank: equal scores share a rank; ties by first-seen", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  coco  [label="Classroom COCO preset\nmAP50-95 (exact pycocotools)\nreplaces the SN44-style mAP", style="rounded,dashed,filled", fillcolor="white"];
+
+  frame -> parse -> match;
+  match -> map; match -> fp;
+  map -> raw [label=" weight 0.6"]; fp -> raw [label=" weight 0.4"];
+  coco -> map [style=dashed, label=" or"];
+  raw -> after -> win -> rank;
+  {rank=same; map; fp; coco}
+}

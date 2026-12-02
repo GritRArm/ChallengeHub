@@ -424,13 +424,62 @@ def finalize(checked: Checked, blobs: BlobStore | None, snapshots_dir: Path | No
     return res
 
 
-def materialize(accepted: dict[str, bytes], files: list[dict], blobs: BlobStore, snapshots_dir: Path,
-                commit_id: str) -> Path:
-    """C-34: temp folder, size/hash check, then one rename. An existing snapshot is immutable and kept."""
+def snapshot_ok(final: Path, files: list[dict], blobs: BlobStore) -> bool:
+    """C-34/O-42: an existing snapshot folder is reused only when it holds exactly the commit's files, each the same
+    stored blob (hard link, or the same bytes when the disk could not link)."""
+    try:
+        want = {f["path"]: f for f in files}
+        have = {p.relative_to(final).as_posix() for p in final.rglob("*") if p.is_file()}
+        if have != set(want):
+            return False
+        for path, f in want.items():
+            st, bp = (final / path).stat(), blobs.path(f["sha256"])
+            if st.st_size != f["size"]:
+                return False
+            if bp.exists() and (st.st_ino, st.st_dev) == (bp.stat().st_ino, bp.stat().st_dev):
+                continue
+            if sha256((final / path).read_bytes()) != f["sha256"]:
+                return False
+        return True
+    except OSError:
+        return False
+
+
+def rebuild_snapshot(files: list[dict], blobs: BlobStore, snapshots_dir: Path, commit_id: str) -> Path | None:
+    """O-42: a snapshot folder is not in a backup, but every file is (blobs referenced by commits.files). After a
+    restore - on this PC or a new one - the folder is rebuilt from the stored files. None when a blob is missing."""
+    if not files or not all(blobs.path(f["sha256"]).exists() for f in files):
+        return None
     final = snapshots_dir / commit_id
     snapshots_dir.mkdir(parents=True, exist_ok=True)
     if final.exists():
-        return final
+        if snapshot_ok(final, files, blobs):
+            return final
+        shutil.rmtree(final, ignore_errors=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".tmp-{commit_id}-", dir=snapshots_dir))
+    try:
+        for f in files:
+            dest = tmp / f["path"]
+            blobs.link_into(f["sha256"], dest)
+            if dest.stat().st_size != f["size"]:
+                raise OSError("snapshot size mismatch")
+        os.replace(tmp, final)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return final
+
+
+def materialize(accepted: dict[str, bytes], files: list[dict], blobs: BlobStore, snapshots_dir: Path,
+                commit_id: str) -> Path:
+    """C-34: temp folder, size/hash check, then one rename. An existing folder is kept only when it holds exactly
+    these files: commit numbers are reused after a restore, and a folder left from before it must never run."""
+    final = snapshots_dir / commit_id
+    snapshots_dir.mkdir(parents=True, exist_ok=True)
+    if final.exists():
+        if snapshot_ok(final, files, blobs):
+            return final
+        shutil.rmtree(final, ignore_errors=True)                    # stale: another commit's files
     tmp = Path(tempfile.mkdtemp(prefix=f".tmp-{commit_id}-", dir=snapshots_dir))
     try:
         for f in files:

@@ -12,6 +12,8 @@
   import SectionTabs from '../../lib/components/teacher/SectionTabs.svelte';
   import Skeleton from '../../lib/components/Skeleton.svelte';
   import { tt } from '../../lib/teacherTexts.svelte';
+  import { t } from '../../lib/i18n.svelte';
+  import { zoneDiff } from '../../lib/tz';
   import { tapi, errText } from '../../lib/api/teacher';
   import { clock } from '../../lib/format';
   import { toast } from '../../lib/toast.svelte';
@@ -49,6 +51,7 @@
 <div class="page">
   <SectionTabs area="admin" {slug} active="health">{#if h}<span class="faint num">v{h.version} · {clock(h.server_now)} · {h.timezone}</span>{/if}</SectionTabs>
   {#if err}<p class="t-err" role="alert">{err}</p>{/if}
+  {#if h && zoneDiff(h.timezone)}<p class="t-note tz" role="note">{t('control.tz_note', zoneDiff(h.timezone)!)}</p>{/if}
   {#if !h}
     <div class="t-tiles">{#each Array(6) as _, i (i)}<Skeleton w="100%" h="84px" r="12px" />{/each}</div>
   {:else}

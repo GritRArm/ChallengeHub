@@ -73,7 +73,13 @@ def signup(request: Request):
     ip = client_ip(request)
     if security.rate_limited(f"signup:{ip}" if security.per_ip_enabled() else "signup:all",
                              20 if security.per_ip_enabled() else 200, 3600):
-        raise ApiError("too_many_tries", 429)
+        # P-17: the sign-up window is an hour (not the 15 minutes of sign-in). A whole class behind one address
+        # (a NAT router, Windows port forwarding before the self-test) hits it: tell the teacher in "Needs you".
+        if security.per_ip_enabled():
+            seen = db.get_setting("signup_refused", {}) or {}
+            fresh = seen.get("last_at", "") >= clock.iso(clock.ts() - 3600)
+            db.set_setting("signup_refused", {"n": (seen.get("n", 0) if fresh else 0) + 1, "last_at": clock.iso()})
+        raise ApiError("too_many_signups", 429)
     u = users.signup(data)
     token, max_age = security.new_session(u["id"], remember=False, limited=True, ip=ip,
                                           agent=request.headers.get("user-agent", ""))

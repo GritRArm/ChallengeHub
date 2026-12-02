@@ -23,6 +23,7 @@ from .schedule import anchor_for, in_hours, latest_due_slot, next_slot, tz
 log = logging.getLogger("chub.scheduler")
 TICK_S = 2.0
 ENGINE_PING_S = 30.0
+RECOVER_S = 30.0                    # dead-job sweep while running (O-22); leases last 120 s
 ENGINE_DISK_S = 300.0                    # O-36: engine data-root check (cheap; prunes only when low)
 COMMIT_GRACE_S = 120
 FINAL_RETRIES = 2
@@ -248,9 +249,31 @@ def _maybe_final_done(ch: dict) -> None:
     challenges.transition(ch["id"], "final_review", actor=None, reason="final eval finished")
 
 
+def recover_dead_jobs() -> int:
+    """O-22/L-29 while the hub runs: a worker that died (kill -9, crash, power) leaves its jobs 'running' with a lease
+    that runs out ~2 min later. systemd restarts the hub within seconds - BEFORE the lease ends - so the start-up
+    recovery alone never saw them, the eval stayed 'running' and every later slot was skipped as busy (found in the
+    offline rehearsal). Checked every RECOVER_S: a dead eval job past its eval's deadline turns GREY 'server
+    restart' (L-29) and the eval closes; any other dead job is re-queued (resume on the same images) or fails."""
+    now = clock.iso()
+    n = 0
+    for j in db.all("SELECT * FROM jobs WHERE state='running' AND kind='eval_run' AND lease_until < ?", (now,)):
+        rid = db.loads(j["payload"], {}).get("result_id")
+        r = db.one("SELECT r.id, r.eval_id, e.deadline_at FROM eval_results r JOIN evals e ON e.id=r.eval_id "
+                   "WHERE r.id=?", (rid,))
+        if r and r["deadline_at"] and r["deadline_at"] < now:
+            db.run("UPDATE eval_results SET state='grey', category='server_restart', finished_at=? WHERE id=? AND "
+                   "state IN ('queued','running')", (now, r["id"]))
+            db.run("UPDATE jobs SET state='cancelled', lease_until=NULL, finished_at=? WHERE id=? AND state='running'",
+                   (now, j["id"]))
+            evals.finish_if_complete(r["eval_id"])
+            n += 1
+    return n + jobs.recover_expired()
+
+
 def recover_on_start() -> None:
     """O-22/L-29: close evals whose deadline passed while the hub was down."""
-    jobs.recover_expired()
+    recover_dead_jobs()
     now = clock.iso()
     for ev in db.all("SELECT * FROM evals WHERE state IN ('created','running') AND deadline_at < ?", (now,)):
         db.run("UPDATE eval_results SET state='grey', category='server_restart', finished_at=? WHERE eval_id=? AND "
@@ -304,9 +327,13 @@ class Scheduler:
         last_wall, last_mono = clock.ts(), clock.monotonic()
         last_ping = last_mono
         last_disk = last_mono - ENGINE_DISK_S + 20.0                 # first engine-disk check ~20 s after start
+        last_recover = last_mono
         while not self.stop.wait(TICK_S):
             try:
                 wall, mono = clock.ts(), clock.monotonic()
+                if mono - last_recover >= RECOVER_S:                 # O-22: jobs of a worker that died (fast restart)
+                    last_recover = mono
+                    recover_dead_jobs()
                 if mono - last_ping >= ENGINE_PING_S:                # O-18: notice the engine going down / coming back
                     last_ping = mono
                     machine.check_engine()

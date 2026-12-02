@@ -1,0 +1,17 @@
+// One eval result (one entrant in one eval), docs/plan.md Appendix B "eval_result".
+digraph result {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=LR; nodesep=0.5; ranksep=0.8; size="8.4,5";
+  queued  [label="queued"];
+  running [label="running\n(lease, container,\nattempt)", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  ok      [label="ok\n(green card)"];
+  own     [label="own fault\n(red card, score 0)"];
+  grey    [label="grey\n(not counted)"];
+  queued -> running [label="worker takes it"];
+  running -> ok; running -> own; running -> grey;
+  running -> queued [label="server error and\nfewer than 2 attempts", constraint=false];
+  note [shape=note, fillcolor="white", fontsize=11.5, label="'Excluded' is a flag, not a state.\nA re-score adds a score row and never changes the outcome class."];
+  grey -> note [style=invis];
+}

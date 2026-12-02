@@ -1,0 +1,38 @@
+// User status and Gogs link states (docs/plan.md Appendix B).
+digraph user {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.45; ranksep=0.6; size="8.4,9.5"; labelloc=b; labeljust=l; fontsize=11.5;
+  label="Roles: student -> validator (no open entries); validator -> student (no challenges seen as validator);\nto teacher needs the password again, or the command line. The last teacher can never be demoted.";
+  subgraph cluster_user {
+    label="User status"; labeljust=l; fontsize=13; style="rounded"; color="#6B7280"; margin=14;
+    pending  [label="pending"];
+    active   [label="active", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+    rejected [label="rejected"];
+    deleted  [label="deleted\n(row removed)"];
+    disabled [label="disabled"];
+    removed  [label="removed\n(anonymized, final)"];
+    pending -> active [label="teacher approves"];
+    pending -> rejected [label="teacher rejects"];
+    rejected -> pending [label="student edits and\nre-applies (at most 3 times)"];
+    pending -> deleted [label="30 days with no activity", style=dashed];
+    rejected -> deleted [style=dashed];
+    active -> disabled [label="disable"]; disabled -> active [label="enable"];
+    active -> removed; disabled -> removed;
+  }
+  subgraph cluster_gogs {
+    label="Gogs link (a student, or a group's organization)"; labeljust=l; fontsize=13; style="rounded"; color="#0F766E"; fontcolor="#0F766E"; margin=14;
+    unlinked [label="unlinked"];
+    code_issued [label="code issued"];
+    verified [label="verified", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+    expired [label="expired"];
+    broken [label="broken"];
+    unlinked -> code_issued [label="enter Gogs address,\nhub shows CHUB-XXXX-XXXX"];
+    code_issued -> verified [label="Check: .verify file\nholds the code"];
+    code_issued -> expired [label="7 days pass"];
+    expired -> code_issued [label="new code"];
+    verified -> broken [label="owner or repo\nchanged in Gogs"]; broken -> verified [label="repaired"];
+    verified -> unlinked [label="teacher unlinks", style=dashed, constraint=false];
+  }
+}

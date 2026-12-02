@@ -61,7 +61,8 @@
   const isValidator = $derived(cur === 'validator');
   const selecting = $derived(selected.size > 0);
   const title = $derived(folder ? (folder.kind === 'all' ? tt('lib.f.all') : folder.kind === 'unsorted' ? tt('lib.f.unsorted') : folder.kind === 'validator' ? tt('lib.f.validator') : folder.kind === 'pool' ? `${folders.find((x) => x.id === folder.parent)?.name ?? ''} · ${tt(`pool.${folder.split}`)}` : folder.name) : '');
-  const selectedIds = $derived(items.filter((i) => selected.has(i.id)).map((i) => i.id));
+  // D-59: the selection can hold pictures that are not loaded yet (Ctrl+A takes the whole folder), so it is the set itself
+  const selectedIds = $derived([...selected]);
 
   // ---- loading -------------------------------------------------------------------------------------------------------
   let foldersTried = $state(false);
@@ -90,7 +91,13 @@
       const r = await tapi.get(`/api/library/images?${qs()}&limit=${keep}&offset=0`);
       if (my !== gen) return;
       items = r.images; total = r.total; counts = r.counts;
-      const have = new Set(items.map((i) => i.id)); selected = new Set([...selected].filter((i) => have.has(i)));
+      const have = new Set(items.map((i) => i.id));
+      if ([...selected].every((i) => have.has(i))) selected = new Set(selected);
+      else {                                                                  // D-59: keep what is still in this folder and filter
+        const all = new Set<number>((await tapi.get(`/api/library/ids?${qs()}`)).ids);
+        if (my !== gen) return;
+        selected = new Set([...selected].filter((i) => all.has(i)));
+      }
     } catch (e) { err = errText(e); }
     void loadFolders(); reloadPool++;
   }
@@ -184,6 +191,12 @@
 
   // validator photos (the old Inbox): accept / reject with a reason
   const contribOf = (ids: number[]) => items.filter((i) => ids.includes(i.id) && i.contribution_id).map((i) => i.contribution_id!);
+  /** D-59: "select all" can reach pictures that were never loaded; their photo ids are only known from the loaded pages. */
+  async function loadAll() { while (items.length < total && !err) { const n = items.length; await load(true); if (items.length === n) break; } }
+  async function decideSelected(action: string, reason = '') {
+    await loadAll();
+    await decide(contribOf(selectedIds), action, reason);
+  }
   async function decide(cids: number[], action: string, reason = '') {
     const r = await tapi.post('/api/gt/inbox/decide', { ids: cids, action, reason });
     toast(tt('inbox.done', { n: r.done.length }) + (r.skipped.length ? ' ' + tt('inbox.skipped', { n: r.skipped.length }) : ''));
@@ -192,11 +205,18 @@
   const acceptOne = async (it: LibImage) => { try { await decide([it.contribution_id!], 'accept'); } catch (e) { err = errText(e); } };
 
   // ---- keyboard and dropping files -----------------------------------------------------------------------------------
+  /** D-59: every picture of this folder, filter and search, not just the ones scrolled into view. */
+  async function selectAll() {
+    const key = `${cur}|${status}|${q.trim()}`;
+    let all = items.map((i) => i.id);
+    if (items.length < total) { try { all = (await tapi.get(`/api/library/ids?${qs()}`)).ids as number[]; } catch { /* keep the loaded ones */ } }
+    if (key === `${cur}|${status}|${q.trim()}`) selected = new Set(all);
+  }
   function onKey(e: KeyboardEvent) {
     if (label || uploadFiles || importOpen || nameDlg || removeIds || rejectIds || delFolder) return;
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select, [role=dialog]')) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selected = new Set(items.map((i) => i.id)); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); void selectAll(); }
     else if (e.key === 'Escape' && selected.size) selected = new Set();
   }
   const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
@@ -223,7 +243,7 @@
       </div>
     </aside>
 
-    <main class="main" bind:this={mainEl}>
+    <section class="main" bind:this={mainEl} aria-label={title}>
       <div class="head">
         <h1>{title || tt('lib.f.all')}</h1><span class="faint num">{tt(total === 1 ? 'lib.n_image_1' : 'lib.n_images', { n: total })}</span>
         <div class="hacts">
@@ -268,9 +288,9 @@
       {#if selecting}
         <ActionBar ids={selectedIds} {folders} {challenges} validator={isValidator} {busy} bind:assign onlabel={labelSelected} onreview={markReviewed} onsent={sent}
           onmove={(fid) => moveTo(fid)} onnewfolder={() => (nameDlg = { mode: 'new', then: selectedIds })} onremove={() => (removeIds = selectedIds)}
-          onclear={() => (selected = new Set())} onaccept={() => decide(contribOf(selectedIds), 'accept').catch((e) => (err = errText(e)))} onreject={() => (rejectIds = contribOf(selectedIds))} />
+          onclear={() => (selected = new Set())} onaccept={() => decideSelected('accept').catch((e) => (err = errText(e)))} onreject={() => loadAll().then(() => (rejectIds = contribOf(selectedIds)))} />
       {/if}
-    </main>
+    </section>
     {#if dropping}<div class="dropmsg" aria-hidden="true"><Icon name="image-plus" size={28} />{tt('lib.drop_files')}</div>{/if}
   </div>
 {/if}

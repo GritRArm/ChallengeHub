@@ -245,6 +245,8 @@ export interface ChallengeFull {
   classes: { key: string; name: string }[];
   /** Every setting by its real key (interval_min, n_images, eval_hours{...}, weights{...}, ...). */
   settings: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** T-15 (teacher): what this hub PC measured in the last 3 live evals; null until 5 runs had a verdict. */
+  latency_seen?: { runs: number; p95_median_ms: number; suggest_ms: number; over_limit: number } | null;
 }
 export interface DiffItem { key: string; before: unknown; after: unknown; audit_id?: number; by?: string }
 export interface ControlState {

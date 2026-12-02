@@ -102,7 +102,8 @@ def cmd_serve(args) -> int:
             return config.EXIT_CONFIG
         ssl = {"ssl_certfile": cert, "ssl_keyfile": key}
     app = create_app(cfg)
-    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level=cfg.log_level, proxy_headers=False,
+    from .logsafe import uvicorn_log_config
+    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level=cfg.log_level, proxy_headers=False, log_config=uvicorn_log_config(),
                 server_header=False, **ssl)
     return 0
 
@@ -171,7 +172,9 @@ def cmd_demo(args) -> int:
     from .app import create_app
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     db.init(cfg.db_path)
-    uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_level="info", server_header=False)
+    from .logsafe import uvicorn_log_config
+    uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_level="info", server_header=False,
+                log_config=uvicorn_log_config())
     return 0
 
 

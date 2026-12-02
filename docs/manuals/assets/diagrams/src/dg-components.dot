@@ -1,0 +1,43 @@
+// Building blocks of the hub: one process, background threads, one database, a private sandbox engine.
+digraph comp {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.4, ranksep=0.75, size="8.4,9"];
+  node  [fontname="Carlito", fontsize=12.5, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.14,0.09"];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+
+  browsers [label="Browsers\n(web pages, one poll every 3 s)", fillcolor="white"];
+
+  subgraph cluster_hub {
+    label="Challenge Hub: one process on the hub PC (port 8090)"; labeljust=l; fontsize=13; fontcolor="#0F766E";
+    style="rounded"; color="#0F766E"; penwidth=1.6; margin=16;
+
+    web    [label="Web app + API\naccounts, challenges, chat,\nimages, board pages", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+    sched  [label="Scheduler\nopens eval slots, ends\nchallenges, starts the final"];
+    watch  [label="Repo watch\nGogs branch heads\nevery 5 min"];
+    jobs   [label="Job queue + workers\nfetch, check, load test,\neval run, re-score, import"];
+    evals  [label="Evals + board snapshot\nfreeze an eval, collect results,\nbuild the board"];
+    gclient[label="Gogs client\nAPI + git fetch"];
+    driver [label="Sandbox driver\nstarts a container,\ntimes every image"];
+    score  [label="Scoring\nparse, match, mAP + FP,\nwindow, tie-break"];
+    db     [label="Database + file store\nSQLite (WAL), content-addressed\nfiles, audit log, job table", shape=cylinder, style="filled", margin="0.14,0.12"];
+    {rank=same; sched; watch; web}
+    {rank=same; gclient; driver; score}
+  }
+
+  gogs   [label="Gogs\n(school git server)", fillcolor="white"];
+  engine [label="Sandbox engine chub-engine\nprivate socket, no network\n-> sandbox containers", fillcolor="white"];
+
+  browsers -> web   [label=" HTTP"];
+  web -> db;
+  web -> jobs   [label=" enqueue commit,\n re-score"];
+  sched -> evals [label=" slot due"];
+  evals -> jobs  [label=" one run job\n per entrant"];
+  evals -> db;
+  jobs -> gclient;
+  watch -> gclient;
+  jobs -> driver;
+  jobs -> score;
+  gclient -> gogs  [label=" challenge-bot\n token"];
+  driver -> engine [label=" docker CLI"];
+  score -> evals   [style=dashed, label=" scores"];
+  jobs -> db [style=dashed];
+}

@@ -162,9 +162,9 @@ class FakeFetch:
         return res
 
 
-def _free_port() -> int:
+def _free_port(host: str = "127.0.0.1") -> int:
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+        s.bind((host, 0))
         return s.getsockname()[1]
 
 
@@ -330,7 +330,9 @@ def _enroll(demo: Demo, nick: str) -> None:
 
 
 @contextlib.contextmanager
-def start_demo(seed: bool = True, data_dir: Path | None = None):
+def start_demo(seed: bool = True, data_dir: Path | None = None, host: str = "127.0.0.1"):
+    """`host`: the address the hub listens on AND the one in demo.url. Use a LAN IP (not 127.0.0.1) to get a plain-HTTP origin
+    that browsers do not treat as a secure context (S-14), the way the school opens the hub."""
     tmp = None
     if data_dir is None:
         tmp = tempfile.mkdtemp(prefix="chub-ui-")
@@ -339,11 +341,11 @@ def start_demo(seed: bool = True, data_dir: Path | None = None):
     clock.use(fc)
     cfg = config.load(data_dir)
     app = create_app(cfg, start_background=False)
-    port = _free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    port = _free_port(host)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     th = threading.Thread(target=server.run, daemon=True)
     th.start()
-    url = f"http://127.0.0.1:{port}"
+    url = f"http://{host}:{port}"
     for _ in range(100):
         with contextlib.suppress(Exception):
             if httpx.get(url + "/api/health", timeout=1).status_code == 200:

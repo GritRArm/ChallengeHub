@@ -1,0 +1,19 @@
+// Background job (docs/plan.md Appendix B "Job").
+digraph job {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,6"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=LR; nodesep=0.45; ranksep=0.6; labelloc=b; labeljust=l; fontsize=11.5;
+  label="Plan: queued -> leased -> running. In the code a worker moves a job straight from queued to running\nwhen it takes the lease; the value 'leased' exists in the database but is never written.";
+  queued  [label="queued\n(idempotency key:\nsame key = same job)"];
+  leased  [label="leased", style="rounded,dashed,filled"];
+  running [label="running\n(heartbeat every 15 s,\nlease 120 s)", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  done    [label="done"];
+  failed  [label="failed"];
+  cancelled [label="cancelled"];
+  queued -> leased [style=dashed]; leased -> running [style=dashed];
+  queued -> running [label="worker takes it"];
+  running -> done; running -> failed [label="permanent error,\nor attempts used up"]; 
+  queued -> cancelled [constraint=false]; running -> cancelled;
+  running -> queued [label="lease expired or error,\nfewer than 2 attempts:\nkill labelled containers,\nre-queue", constraint=false];
+}

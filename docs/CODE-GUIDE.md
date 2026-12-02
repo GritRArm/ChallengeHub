@@ -174,7 +174,8 @@ table: change the first value of `Spec(…)`. Existing challenges keep their val
 answers automatically.
 
 **Allow a new Python package for students** — add it to `sandbox_image/requirements.in`, rebuild the lock and
-the image with the dev kit (`tools/dev.sh sandbox`), then reinstall the image. Tell students.
+the image (`sandbox_image/build.sh <out.tar>`; `bundle/build.sh` does it when `sandbox_image/` is newer than the tar),
+then build a new USB folder and install it (the installer loads the new image). Tell students.
 
 **Add a database column** — never edit `001_initial.sql`. Add `hub/migrations/00N_what.sql` with
 `ALTER TABLE … ADD COLUMN …`. It runs automatically at the next start.

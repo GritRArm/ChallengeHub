@@ -120,9 +120,9 @@
 
 <style>
   .hdr { position: sticky; top: 0; z-index: 50; height: var(--header-h); display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 0; border-width: 0 0 var(--border-w) 0; box-shadow: none; }
-  .brand { display: flex; align-items: center; gap: 9px; color: var(--t1); font-family: var(--font-heading); font-weight: 700; letter-spacing: -0.01em; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--t1); font-family: var(--font-heading); font-weight: 700; letter-spacing: -0.01em; }
   .brand:hover { text-decoration: none; }
-  .brand-name { font-size: 1.02rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand-name { font-size: 1.02rem; max-width: 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .switcher { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 12px; border-radius: var(--radius-md); background: var(--s1); border: var(--border-w) solid var(--border-strong); max-width: 230px; color: var(--t1); font-weight: 560; font-size: 0.92rem; transition: background var(--d1); }
   .switcher:hover, .switcher.open { background: var(--s2); }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--grey); }
@@ -141,7 +141,9 @@
   .notif.unread { box-shadow: inset 2px 0 0 var(--accent-3); }
   .who { display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
   .avbtn { display: inline-flex; border-radius: 50%; }
-  @media (max-width: 1100px) { .tab { padding: 0 9px; } .tvbtn span { display: none; } }
+  /* O-59: a teacher in a group challenge has 7 tabs, and unread badges widen them: the bar must never be wider than the screen */
+  @media (max-width: 1240px) { .tab { padding: 0 9px; } .tvbtn span { display: none; } .brand-name { display: none; } }
+  @media (max-width: 1000px) { .tab :global(svg) { display: none; } .switcher { max-width: 170px; } }
   @media (max-width: 860px) { .tabs { display: none; } }
   @media (max-width: 720px) { .hdr { padding: 0 12px 0 var(--gutter); gap: 8px; } .brand-name { display: none; } .switcher { max-width: 200px; } .tvbtn { display: none; } }
 </style>

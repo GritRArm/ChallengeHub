@@ -137,7 +137,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <section class="panel glass" aria-busy={!b} aria-label={t('board.region_aria')} tabindex={tab === 'board' ? 0 : undefined} onkeydown={onKey}>
     {#if tab === 'final' && b?.final}
-      <BoardFinal final={b.final} rows={b.rows} me={b.me} {slug} staff={session.me?.role === 'teacher' || session.me?.role === 'validator'}
+      <BoardFinal final={b.final} rows={b.rows} me={b.me} {slug} teacher={session.me?.role === 'teacher'} staff={session.me?.role === 'teacher' || session.me?.role === 'validator'}
         review={session.me?.role === 'teacher' && ch?.state === 'final_review'} onchange={() => store.refresh()} />
     {:else if tab === 'board'}
       <div class="colhead">

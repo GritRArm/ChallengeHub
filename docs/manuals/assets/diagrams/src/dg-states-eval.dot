@@ -1,0 +1,30 @@
+// Eval states (docs/plan.md Appendix B).
+digraph eval {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,9.5"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=TB; nodesep=0.5; ranksep=0.6; size="8.4,8.5";
+  slot     [label="slot is due", shape=ellipse, fillcolor="white"];
+  skipped  [label="skipped (reason)\nbusy, outside hours, teacher skip,\nsandbox down, disk low, ..."];
+  created  [label="created\none transaction freezes images, order,\nlabels, seed, roster and settings"];
+  running  [label="running", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  done     [label="done"];
+  partial  [label="partial\n(some results not counted)"];
+  not_counted [label="not counted (reason)\nall grey, or one image broke every model"];
+  cancelled [label="cancelled"];
+  rescoring [label="re-scoring\n(new score version)"];
+  deleted   [label="deleted (soft)"];
+  superseded [label="superseded\n(final replaced on re-open)", style="rounded,dashed,filled"];
+
+  slot -> skipped [label="check fails"];
+  slot -> created [label="all checks pass"];
+  created -> running [label="first run starts"];
+  running -> done; running -> partial; running -> not_counted; running -> cancelled;
+  done -> rescoring [label="re-score"]; partial -> rescoring;
+  rescoring -> done [label="new score row,\nold rows kept"];
+  done -> deleted [style=dashed]; partial -> deleted [style=dashed];
+  running -> superseded [style=invis];
+  note [shape=note, fillcolor="white", fontsize=11.5, label="Unique per challenge: slot time, and eval number.\nA skipped slot is never run later."];
+  deleted -> note [style=invis];
+  {rank=same; done; partial; not_counted; cancelled}
+}

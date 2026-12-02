@@ -1,0 +1,41 @@
+// Main tables and relations (hub/migrations/*.sql): key columns only.
+digraph er {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, rankdir=TB, nodesep=0.5, ranksep=0.9, size="8.4,9.5", splines=true, labelloc=b, labeljust=l,
+         label="Not drawn: sessions, verify_codes, streaks, flags, comments, adjustments, similarity, tiebreak_overrides, model_first_seen, repo_heads,\nmessage extras (history, mentions, reactions, read_state, mutes, attachments), notifications, library folders, audit (hash chain), jobs, settings, meta."];
+  node  [fontname="Carlito", fontsize=11.5, shape=plain];
+  edge  [fontname="Carlito", fontsize=11, color="#6B7280", fontcolor="#374151", arrowsize=0.8, arrowhead=crow, arrowtail=none, dir=forward];
+  users [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>People</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">username (unique)</td></tr><tr><td align="left">role  student | validator | teacher</td></tr><tr><td align="left">status  pending | active | ...</td></tr><tr><td align="left">nickname, name, cohort, class</td></tr><tr><td align="left">gogs_uid, gogs_state</td></tr></table>>];
+  groups [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Groups</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK challenge_id</td></tr><tr><td align="left">name, status, leader_user_id</td></tr><tr><td align="left">org_uid, org_state</td></tr><tr><td align="left">(group_members: group, user, state)</td></tr></table>>];
+  challenges [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Challenges</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">slug (unique), title</td></tr><tr><td align="left">state, mode, visibility</td></tr><tr><td align="left">settings (JSON), score_config_version</td></tr><tr><td align="left">start_at, end_at, row_version</td></tr></table>>];
+  entrants [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Entrants</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK challenge_id</td></tr><tr><td align="left">kind  user | group | baseline</td></tr><tr><td align="left">FK user_id  or  FK group_id</td></tr><tr><td align="left">status, repo_id, repo_state</td></tr></table>>];
+  commits [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Commits</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK entrant_id, FK challenge_id</td></tr><tr><td align="left">sha, model_hash, content_hash</td></tr><tr><td align="left">state, source, pressed_by</td></tr><tr><td align="left">one active per entrant</td></tr></table>>];
+  evals [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Evals</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK challenge_id</td></tr><tr><td align="left">number, kind live | final | quick</td></tr><tr><td align="left">slot_utc, state</td></tr><tr><td align="left">images, label_versions, seed, roster</td></tr></table>>];
+  eval_results [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Eval results</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK eval_id, FK entrant_id, FK commit_id</td></tr><tr><td align="left">state queued | running | ok | own_fail | grey</td></tr><tr><td align="left">category, latency_state, p95_ms</td></tr><tr><td align="left">preds, timings, log (files)</td></tr></table>>];
+  eval_scores [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Eval scores</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK result_id</td></tr><tr><td align="left">score_config_version</td></tr><tr><td align="left">pillars, raw, after</td></tr><tr><td align="left">current (one per result)</td></tr></table>>];
+  images [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Images</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">sha (unique), phash, cluster_id</td></tr><tr><td align="left">source, contributor_id</td></tr><tr><td align="left">status inbox ... purged</td></tr><tr><td align="left">revealed_at</td></tr></table>>];
+  labels [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Labels</b></font></td></tr><tr><td align="left"><b>PK id</b></td></tr><tr><td align="left">FK image_id</td></tr><tr><td align="left">version (unique per image)</td></tr><tr><td align="left">boxes, status, author_kind</td></tr><tr><td align="left">reviewer_id</td></tr></table>>];
+  challenge_images [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Pool membership</b></font></td></tr><tr><td align="left"><b>PK challenge_id + image_id</b></td></tr><tr><td align="left">split  sample | live | final</td></tr><tr><td align="left">uses, ever_used, demoted</td></tr></table>>];
+  channels [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#9CA3AF" bgcolor="#F3F4F6"><tr><td bgcolor="#0F766E" align="left"><font color="white"><b>Chat</b></font></td></tr><tr><td align="left">channels: PK id, kind, FK challenge_id / group_id</td></tr><tr><td align="left">messages: PK id, FK channel_id, author_id</td></tr><tr><td align="left">body, pinned, edited_at, deleted_kind</td></tr></table>>];
+
+  // one-to-many: the arrow points at the "many" side
+  users -> entrants       [label=" 1 student = 1 entrant\n per challenge"];
+  groups -> entrants      [label=" 1 group = 1 entrant"];
+  challenges -> entrants;
+  challenges -> groups;
+  users -> groups         [label=" members (n:m)", dir=both, arrowtail=crow];
+  entrants -> commits;
+  challenges -> evals;
+  evals -> eval_results;
+  entrants -> eval_results;
+  commits -> eval_results [label=" frozen at the start\n of the eval"];
+  eval_results -> eval_scores [label=" re-score adds\n a row"];
+  images -> labels        [label=" versions"];
+  challenges -> challenge_images [label=" pools (n:m)"];
+  images -> challenge_images;
+  challenges -> channels;
+  groups -> channels [style=dashed, label=" group channel"];
+  {rank=same; users; groups; challenges}
+  {rank=same; entrants; evals; challenge_images; channels}
+  {rank=same; commits; eval_results; images}
+  {rank=same; eval_scores; labels}
+}

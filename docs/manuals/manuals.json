@@ -1,0 +1,23 @@
+{
+  "product": "Challenge Hub",
+  "tagline": "Offline classroom YOLO challenge",
+  "product_line": "Challenge Hub 1.0",
+  "authors": "Challenge Hub project",
+  "support": "the teacher who runs your hub",
+  "classification": "Internal - school use",
+  "documents": [
+    ["Software Requirements Specification (SRS)", "CHUB-SRS"],
+    ["Software Architecture Document (SAD)", "CHUB-SAD"],
+    ["Software Design Document (SDD)", "CHUB-SDD"],
+    ["API Reference", "CHUB-API"],
+    ["Installation Guide", "CHUB-INS"],
+    ["Teacher Manual", "CHUB-TCH"],
+    ["Student and Validator Manual", "CHUB-USR"],
+    ["Operations and Maintenance Guide", "CHUB-OPS"],
+    ["Developer Guide", "CHUB-DEV"],
+    ["Test Plan and Test Report", "CHUB-TST"],
+    ["Security Document", "CHUB-SEC"],
+    ["Release Notes and Known Issues", "CHUB-REL"],
+    ["Third-Party Notices", "CHUB-TPN"]
+  ]
+}

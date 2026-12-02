@@ -159,6 +159,24 @@ def test_O44_upgrade_guard_refuses_during_eval_then_backs_up(cfg):
     assert json.loads((Path(g["backup"]).parent / "pre-upgrade.json").read_text())["path"] == g["backup"]
 
 
+def test_O44_a_stuck_eval_after_a_crash_does_not_block_the_upgrade(cfg):
+    """Found in the offline rehearsal: after kill -9 an eval stayed 'running' past its deadline with dead jobs; the
+    installer refused every upgrade ("1 evaluation(s) are running"), so the fix could never be installed."""
+    _make_state(cfg)
+    db.run("INSERT INTO challenges(slug, title, state, secret, created_at) VALUES('c2','C2','open','s', ?)", (clock.iso(),))
+    cid = db.scalar("SELECT id FROM challenges WHERE slug='c2'")
+    past, future = clock.iso(clock.ts() - 600), clock.iso(clock.ts() + 600)
+    eid = db.insert("INSERT INTO evals(challenge_id, number, kind, state, score_config_version, created_at, deadline_at)"
+                    " VALUES(?,1,'live','running',1,?,?)", (cid, past, past))
+    db.run("INSERT INTO eval_results(eval_id, entrant_id, state, created_at) VALUES(?, 1, 'running', ?)", (eid, past))
+    rid = db.scalar("SELECT id FROM eval_results WHERE eval_id=?", (eid,))
+    jid = db.insert("INSERT INTO jobs(kind, idem_key, payload, state, lane, priority, max_attempts, created_at, lease_until)"
+                    " VALUES('eval_run', ?, '{}', 'running', 'eval', 50, 2, ?, ?)", (f"eval_run:{rid}", past, past))
+    assert ops.idle_check(cfg) == []                                     # dead lease + deadline passed: not running
+    db.run("UPDATE jobs SET lease_until=? WHERE id=?", (future, jid))
+    assert ops.idle_check(cfg) and "running" in ops.idle_check(cfg)[0]  # a live lease: really running
+
+
 def test_O44_rollback_swaps_release_and_restores_db_when_schema_is_newer(cfg, tmp_path, monkeypatch):
     h = ops.home()
     for ver, mig in (("1.0", 2), ("2.0", 3)):

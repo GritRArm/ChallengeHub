@@ -3,16 +3,22 @@
   Shows: the "Everyday settings" card: End (with +1 day / +1 week), eval every, images per eval, commits per student per
          day, speed limit per image, names on the board, and four switches. Helper lines say what a value means
          ("about 140 evals before the end", "live pool has 72").
-  API data: values come from Control.svelte (draft map); live pool size from GET /api/gt/pools/{id} (liveUsable).
+         Under the speed limit: what this hub PC measured and a suggested limit (T-15). Under the end: a note when this
+         computer's time zone differs from the hub PC's (O-48).
+  API data: values come from Control.svelte (draft map); live pool size from GET /api/gt/pools/{id} (liveUsable);
+            `seen` = challenge.latency_seen; `hubTz` = GET /api/state timezone.
 -->
 <script lang="ts">
   import { clock } from '../../lib/clock.svelte';
   import type { Values } from '../../lib/controlSchema';
   import { evalsBeforeEnd, fromLocal, toLocal, LIVE_SHOW_KEYS } from '../../lib/controlView';
   import { t } from '../../lib/i18n.svelte';
+  import { zoneDiff } from '../../lib/tz';
 
-  let { draft, base, set, liveUsable = null, problem }:
-    { draft: Values; base: Values; set: (k: string, v: string | number | boolean) => void; liveUsable?: number | null; problem: (k: string) => string } = $props();
+  let { draft, base, set, liveUsable = null, problem, seen = null, hubTz = '' }:
+    { draft: Values; base: Values; set: (k: string, v: string | number | boolean) => void; liveUsable?: number | null; problem: (k: string) => string;
+      seen?: { runs: number; p95_median_ms: number; suggest_ms: number; over_limit: number } | null; hubTz?: string } = $props();
+  const tz = $derived(zoneDiff(hubTz));
 
   const changed = (k: string) => draft[k] !== base[k];
   const evalsLeft = $derived(evalsBeforeEnd(Math.max(clock.now, Date.parse(String(draft.start_at || '')) || 0), draft.end_at, Number(draft.interval_min)));
@@ -43,6 +49,7 @@
       <input id="f-end_at" class="input num" type="datetime-local" value={toLocal(draft.end_at)} onchange={(e) => set('end_at', fromLocal(e.currentTarget.value))} aria-invalid={!!problem('end_at')} />
       <div class="pills"><button class="pill" type="button" onclick={() => bump(1)}>{t('control.e.plus_day')}</button><button class="pill" type="button" onclick={() => bump(7)}>{t('control.e.plus_week')}</button></div>
       {#if problem('end_at')}<p class="prob" role="alert">{problem('end_at')}</p>{/if}
+      {#if tz}<p class="hint tz">{t('control.tz_note', tz)}</p>{/if}
     </div>
     <div class="f" class:dirty={changed('interval_min')}>
       <label for="f-interval_min">{t('control.e.interval')}</label>
@@ -67,6 +74,8 @@
       <span class="nw"><input id="f-latency_ms" class="input num" type="number" min="1" max="60000" value={draft.latency_ms ?? ''} oninput={(e) => num('latency_ms', e)} aria-invalid={!!problem('latency_ms')} /><em>{t('unit.ms')}</em></span>
       {#if problem('latency_ms')}<p class="prob" role="alert">{problem('latency_ms')}</p>
       {:else}<p class="hint">{t('control.e.h_streak', { n: Number(draft.streak_len) || 3 })}</p>{/if}
+      {#if seen}<p class="hint seen">{t('control.lat_seen', { runs: seen.runs, p95: Math.round(seen.p95_median_ms), over: seen.over_limit, suggest: seen.suggest_ms })}
+        {#if seen.suggest_ms > (Number(draft.latency_ms) || 0)}<button class="pill" type="button" onclick={() => set('latency_ms', seen.suggest_ms)}>{t('control.lat_use', { suggest: seen.suggest_ms })}</button>{/if}</p>{/if}
     </div>
     <div class="f" class:dirty={changed('names')}>
       <span class="lbl" id="l-names">{t('control.e.names')}</span>

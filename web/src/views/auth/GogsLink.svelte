@@ -6,6 +6,7 @@
   API data: POST /api/me/gogs/link {url} and /api/me/gogs/verify; for groups POST /api/groups/{gid}/org/link|verify.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Icon from '../../lib/components/Icon.svelte';
   import CopyBtn from '../../lib/components/CopyBtn.svelte';
   import FormField from '../../lib/components/FormField.svelte';
@@ -16,6 +17,8 @@
   let { status, owner = '', urlGiven = '', gid = 0, onverified }: { status: string; owner?: string; urlGiven?: string; gid?: number; onverified?: () => void } = $props();
   // svelte-ignore state_referenced_locally
   let url = $state(urlGiven);
+  // P-31: the address typed at sign-up arrives with the session, after this card is mounted: fill the empty field then
+  $effect(() => { const g = urlGiven; untrack(() => { if (g && !url) url = g; }); });
   let issued = $state<{ code: string; owner: string; verify_repo: string; expires_at: string } | null>(null);
   let err = $state('');
   let hints = $state<{ key: string; params: Record<string, unknown> }[]>([]);

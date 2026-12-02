@@ -1,0 +1,15 @@
+// Group (docs/plan.md Appendix B "Group").
+digraph group {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,6"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=LR; nodesep=0.45; ranksep=0.7; labelloc=b; labeljust=l; fontsize=11.5;
+  label="While a group is approved it always has exactly one leader. Without a leader, commits are blocked.";
+  proposed [label="proposed\n(invitations sent)"];
+  pending [label="pending\n(all invitees accepted)"];
+  approved [label="approved", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  rejected [label="rejected\n(reason)"];
+  frozen [label="frozen\n(0 members,\nmerge or split)"];
+  proposed -> pending [label="invitees accept"]; pending -> approved [label="teacher approves"];
+  pending -> rejected [label="teacher rejects"]; approved -> frozen;
+}

@@ -30,6 +30,7 @@
   import { ANCHOR_TO_ADV, FIELDS, fmtWhen, problemOf } from '../lib/controlView';
   import { t, hasText } from '../lib/i18n.svelte';
   import { link } from '../lib/router.svelte';
+  import { session } from '../lib/session.svelte';
   import { toast } from '../lib/toast.svelte';
   import { optimistic } from '../lib/optimistic';
   import { dur } from '../lib/prefs.svelte';
@@ -198,7 +199,7 @@
   {:else}
     <StatusCard {ch} {board} health={cs.health} {skew} {blocked} {skipNext} onaction={runAction} />
     <div class="top">
-      <Everyday {draft} {base} {set} {problem} liveUsable={pools ? pools.splits.live.usable : null} />
+      <Everyday {draft} {base} {set} {problem} liveUsable={pools ? pools.splits.live.usable : null} seen={ch?.latency_seen ?? null} hubTz={session.app?.timezone ?? ''} />
       <Checklist {slug} {ch} check={cs.open_check} health={cs.health} {pools} onfix={fix} />
     </div>
     <Advanced {slug} {ch} {draft} {base} bind:open={advOpen} {set} {problem} {locked} {show} onaction={runAction} />

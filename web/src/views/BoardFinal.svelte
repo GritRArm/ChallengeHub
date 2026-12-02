@@ -17,8 +17,8 @@
   import { toast } from '../lib/toast.svelte';
   import type { BoardFinal, BoardRow } from '../lib/api/types';
 
-  let { final, rows, me, slug = '', staff = false, review = false, onchange }:
-    { final: BoardFinal; rows: BoardRow[]; me?: number; slug?: string; staff?: boolean; review?: boolean; onchange?: () => void } = $props();
+  let { final, rows, me, slug = '', staff = false, review = false, teacher = false, onchange }:
+    { final: BoardFinal; rows: BoardRow[]; me?: number; slug?: string; staff?: boolean; review?: boolean; teacher?: boolean; onchange?: () => void } = $props();
   const SERVER = ['server', 'server_restart', 'scoring_error'];
   const faults = $derived((final.rows ?? []).filter((f) => f.state === 'grey' && SERVER.includes(f.category ?? '') && !f.excluded));
   let excl = $state<number | null>(null);
@@ -52,6 +52,7 @@
   <div class="head">
     <span class="title"><Icon name="flag" size={16} />{t('board.final.title', { n: final.eval_number ?? 1 })}</span>
     <span class="formula faint">{blend ? t('board.final.formula_blend') : t('board.final.formula_final')}</span>
+    {#if teacher && slug}<span class="spacer"></span><a class="btn sm" href="/api/challenges/{slug}/export.csv" download><Icon name="download" size={14} />{t('board.final.export')}</a>{/if}
   </div>
   {#if review && faults.length}
     <div class="faultbar" role="status"><Icon name="triangle-exclamation-point" size={16} /><span>{t('board.final.faults', { n: faults.length })}</span>

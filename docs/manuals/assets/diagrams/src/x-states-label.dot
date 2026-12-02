@@ -1,0 +1,18 @@
+// Label versions of one image (docs/plan.md Appendix B "Label version").
+digraph label {
+  graph [fontname="Carlito", fontsize=13, bgcolor="white", pad=0.25, size="8.4,6"];
+  node  [fontname="Carlito", fontsize=13, shape=box, style="rounded,filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#1F2937", margin="0.16,0.08"];
+  edge  [fontname="Carlito", fontsize=11.5, color="#6B7280", fontcolor="#374151", arrowsize=0.8];
+  rankdir=LR; nodesep=0.45; ranksep=0.6; labelloc=b; labeljust=l; fontsize=11.5;
+  label="A save on a stale base is refused (conflict); the editor merges and saves again as the next version.\nA version number is never reused. 'draft' lives only in the editor, not in the database.";
+  v0 [label="v0 pre-label\n(model suggestion,\nnever counts)"];
+  draft [label="draft\n(in the editor)", style="rounded,dashed,filled"];
+  saved [label="saved vN"];
+  reviewed [label="reviewed", fillcolor="#0F766E", color="#0F766E", fontcolor="white"];
+  frozen [label="frozen\n(an eval used it)"];
+  superseded [label="superseded\n(a newer version\nexists)"];
+  v0 -> draft [label="person edits"]; draft -> saved [label="Save"];
+  saved -> reviewed [label="reviewer accepts"];
+  reviewed -> frozen [label="used by an eval"];
+  saved -> superseded [label="newer save"]; reviewed -> superseded [label="newer review"];
+}

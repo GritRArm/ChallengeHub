@@ -1,7 +1,7 @@
 <!--
   Tools.svelte
   Shows: the "More tools" card at the bottom of Control: one-click links to the pages that have no tab of their own.
-         This challenge: entrants and baselines, code and commits, flags, ties, mentor notes, audit re-run, image export.
+         This challenge: entrants and baselines, code and commits, flags, ties, mentor notes, audit re-run, image export, grades CSV.
          Whole school: people and approvals, classes, Gogs, site, health, audit log.
   API data: none (links only).
 -->
@@ -23,6 +23,7 @@
       { key: 'validate.tab.notes', href: `/c/${slug}/validate/notes`, icon: 'message-circle' },
       { key: 'validate.tab.rerun', href: `/c/${slug}/validate/rerun`, icon: 'refresh-cw' },
       { key: 'data.tab.export', href: `/c/${slug}/data/export`, icon: 'download' },
+      { key: 'tools.grades', href: `/api/challenges/${slug}/export.csv`, icon: 'download', file: true },
     ] },
     { id: 'school', items: [
       { key: 'admin.tab.users', href: `/c/${slug}/admin`, icon: 'users' },
@@ -42,7 +43,8 @@
       <span class="gl faint">{t(`control.tools_${g.id}`)}</span>
       <div class="links">
         {#each g.items as x (x.key)}
-          <a class="tl" href={x.href} use:link><Icon name={x.icon} size={15} />{tt(x.key)}</a>
+          {#if 'file' in x}<a class="tl" href={x.href} download><Icon name={x.icon} size={15} />{tt(x.key)}</a>
+          {:else}<a class="tl" href={x.href} use:link><Icon name={x.icon} size={15} />{tt(x.key)}</a>{/if}
         {/each}
       </div>
     </div>

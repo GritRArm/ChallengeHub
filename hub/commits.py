@@ -282,7 +282,9 @@ def commit_job(payload: dict, job: jobs.Job) -> dict:
                                    tmp_dir=cfg().path("tmp"))
     except fetch.FetchError as ex:
         code = getattr(ex, "code", "fetch_failed")
-        retry = code in ("unreachable", "timeout")
+        # transport trouble (Gogs down, the hub's own token refused) is not the student's doing: "fetch failed",
+        # try again; everything else is a real repo problem and rejects (found while writing CHUB-SDD)
+        retry = code in ("gogs_unreachable", "fetch_failed", "unauthorized", "unreachable", "timeout")
         _set(cid, state="fetch_failed" if retry else "rejected", reason_code=code, reason_detail=str(ex)[:500],
              ended_at=clock.iso())
         return {"rejected": code}

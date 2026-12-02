@@ -99,6 +99,9 @@ if [ "$MODE" = systemd ]; then
   inbox "systemctl is-enabled challenge-hub chub-engine chub-backup.timer && systemctl is-active challenge-hub chub-engine" >/dev/null 2>&1 \
     && pass "systemd units enabled and active" || bad "systemd units not active"
   has "systemctl show challenge-hub -p RestartPreventExitStatus --value" "3" && pass "hub unit does not restart on exit code 3 (O-19)" || bad "RestartPreventExitStatus missing"
+  # found in the offline rehearsal: enabled but never started, so no nightly backup until the next reboot (O-40)
+  has "systemctl is-active chub-backup.timer" "active" && pass "nightly backup timer runs right after the first install (no reboot needed)" \
+    || bad "nightly backup timer not started by install.sh"
 fi
 # an existing Docker must not clash (O-07): the engine uses its own socket and pid file
 inbox "test -S /run/chub-engine.sock && test -f /run/chub-engine.pid && ! test -e /var/run/docker.sock && ip link show docker0" >/dev/null 2>&1 \
