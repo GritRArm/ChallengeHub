@@ -21,7 +21,8 @@ final evaluation decides the ranking.
 2. Unpack (the 7-Zip program for Linux is in the release too):
    ```
    tar -xJf 7z2606-linux-x64.tar.xz        # gives the program 7zz
-   ./7zz x ChallengeHub-1.0.0-linux.7z      # if the release has parts, open the .001 file
+   ./7zz x ChallengeHub-1.0.0-linux.7z      # the hub, the student kit and the manuals (402 MB)
+   ./7zz x ChallengeHub-1.0.0-devkit.7z     # only to change the code offline (354 MB)
    ```
 3. Install and start:
    ```
