@@ -11,9 +11,10 @@
   import { real } from '../../lib/api/client';
   import { t } from '../../lib/i18n.svelte';
   import { reasonText, FINISHED } from '../../lib/commitText';
+  import { uid } from '../../lib/uid';
 
   let { slug, branch, used, limit, onclose, ondone }: { slug: string; branch: { name: string; sha: string; message: string }; used: number; limit: number; onclose: () => void; ondone: () => void } = $props();
-  const idem = crypto.randomUUID();
+  const idem = uid();
   let phase = $state<'confirm' | 'working' | 'done'>('confirm');
   let st = $state('requested');
   let reason = $state('');

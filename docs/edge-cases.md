@@ -193,7 +193,7 @@ UI Playwright.
 | S-11 | Clickjacking | `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`. | A |
 | S-12 | DNS rebinding | Host header allow-list. | A |
 | S-13 | Sensitive teacher actions | Password re-entry. | A |
-| S-14 | HTTP on the LAN | Documented. Optional HTTPS drop-in with a cert check. | doc |
+| S-14 | HTTP on the LAN | Documented. Optional HTTPS drop-in with a cert check. The site works fully on plain HTTP: browser functions that need HTTPS (`crypto.randomUUID`, the clipboard API, Web Locks) are never used without a fallback. | doc, UI |
 
 ## L — Lifecycle & scheduler
 | ID | Case | Rule | Test |
@@ -505,7 +505,7 @@ UI Playwright.
 | H-12 | Pins and archive | Teacher pins, max 50. Archived channels are frozen. | A |
 | H-13 | Reactions | Any single emoji (one grapheme: symbol, skin tone, family, flag, keycap), checked on the server; ❤ and ❤️ are one reaction. Unique per user per emoji. At most 20 different emoji per message (`reaction_limit`). 30 toggles per minute. Old named reactions were renamed to emoji by migration 005. | A, UI |
 | H-14 | Read state across many tabs | Server keeps `max(last_read)`. Marked read only when visible and at the bottom. | UI |
-| H-15 | Polling load | One `/api/poll` with 304 when idle. One leader tab per browser. Server-set interval (3 s, 30 s, up to 60 s) with jitter. | F |
+| H-15 | Polling load | One `/api/poll` with 304 when idle. One leader tab per browser: a 6 s lease in localStorage that the leader renews every 2 s; a visible tab takes over from a hidden leader (Web Locks need HTTPS, S-14). Server-set interval (3 s, 30 s, up to 60 s) with jitter. | F |
 | H-16 | Ordering | By DB id, never by clock. | F |
 | H-17 | Double send | `client_msg_id` makes it idempotent. | A |
 | H-18 | Glyphs offline | Bundled Latin fonts, plus any script fonts the teacher adds, then OS fonts. Emoji (messages, reactions, picker) use the bundled Noto Color Emoji font (OFL), only for emoji characters; the picker data is bundled too. | UI |

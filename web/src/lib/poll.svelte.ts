@@ -1,7 +1,11 @@
 /** File: poll.svelte.ts
  *  What: the one cheap poll for chat, unread counts, notifications and board changes. Only ONE browser tab polls
- *        (the "leader", chosen with the Web Locks API); it shares every answer with the other tabs through a
- *        BroadcastChannel, so ten open tabs cost the hub one request every few seconds.
+ *        (the "leader"); it shares every answer with the other tabs through a BroadcastChannel, so ten open tabs
+ *        cost the hub one request every few seconds (H-15).
+ *        The leader holds a short lease in localStorage and renews it every 2 s; when it closes or stalls, the lease
+ *        runs out and another tab takes over. A tab the user is looking at takes the lease from a hidden leader, so
+ *        the visible tab always polls at the fast "visible" rate (a hidden leader polled every 30 s and the open tab
+ *        saw new messages late). Web Locks are not used: they exist only on HTTPS, and the hub is plain HTTP (S-14).
  *  API data: GET /api/poll?cursor=...&visible=1 -> {changed, cursor, next_poll_ms, messages, users, unread, mentions,
  *        notifications:{unread,items}, board_versions:{slug: version}}.
  */
@@ -44,8 +48,15 @@ export const subscribe = (fn: Listener): (() => void) => {
 let cursor: string | undefined;
 let last: PollData | null = null;
 let bc: BroadcastChannel | null = null;
-let abort: AbortController | null = null;
 let wake: (() => void) | null = null;
+let gen = 0;                                          // each loop() has its own number; stepping down ends the old one
+
+const LEASE_KEY = 'chub-poll-leader';
+const LEASE_MS = 6000;
+const RENEW_MS = 2000;
+const tabId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let leaseTimer: ReturnType<typeof setInterval> | undefined;
+let closing = false;                                  // after pagehide: a closing tab must not take the lease back
 
 function apply(d: PollData) {
   last = d;
@@ -79,17 +90,71 @@ async function pollOnce(): Promise<number> {
 }
 
 async function loop() {
+  const my = ++gen;
   pollBus.leader = true;
-  while (pollBus.running) {
+  while (pollBus.running && gen === my) {
     const ms = await pollOnce();
-    if (!ms) break;
+    if (!ms || gen !== my) break;
     await new Promise<void>((res) => {
       const timer = setTimeout(res, Math.max(800, ms));
       wake = () => { clearTimeout(timer); res(); };
     });
     wake = null;
   }
+  if (gen === my) pollBus.leader = false;
+}
+
+function stepDown() {
+  gen++;
   pollBus.leader = false;
+  wake?.();
+}
+
+type Lease = { id: string; until: number; hidden?: boolean };
+function readLease(): Lease | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LEASE_KEY) || 'null');
+    return v && typeof v.id === 'string' && typeof v.until === 'number' ? v : null;
+  } catch { return null; }
+}
+
+/** Leader choice: take the lease when it is free, expired, already ours, or held by a hidden tab while this one is
+ *  visible; otherwise give way. */
+function leaseTick() {
+  if (!pollBus.running || closing) return;
+  const cur = readLease();
+  const held = cur && cur.id !== tabId && cur.until > Date.now();
+  if (held && !(cur.hidden && !document.hidden)) { if (pollBus.leader) stepDown(); return; }
+  try {
+    localStorage.setItem(LEASE_KEY, JSON.stringify({ id: tabId, until: Date.now() + LEASE_MS, hidden: document.hidden }));
+  } catch {
+    if (!pollBus.leader) void loop();                 // storage blocked: this tab polls on its own, as before
+    return;
+  }
+  // two tabs can write in the same moment: the value that stayed decides
+  setTimeout(() => {
+    if (!pollBus.running || closing) return;
+    if (readLease()?.id === tabId) { if (!pollBus.leader) void loop(); }
+    else if (pollBus.leader) stepDown();
+  }, 60);
+}
+
+function dropLease() {
+  try { if (readLease()?.id === tabId) localStorage.removeItem(LEASE_KEY); } catch { /* storage blocked */ }
+}
+
+/** Tab closing: hand over at once instead of after the lease runs out (the "hidden" event that fires while a tab
+ *  closes must not take it back). A tab restored from the back/forward cache competes again. */
+function onPageHide() {
+  closing = true;
+  if (pollBus.leader) stepDown();
+  dropLease();
+}
+
+function onPageShow(e: PageTransitionEvent) {
+  if (!e.persisted) return;
+  closing = false;
+  leaseTick();
 }
 
 /** Start after sign-in. Safe to call twice. */
@@ -97,30 +162,37 @@ export function startPolling() {
   if (pollBus.running) return;
   pollBus.running = true;
   cursor = undefined;
-  abort = new AbortController();
   try {
     bc = new BroadcastChannel('chub-poll');
     bc.onmessage = (e) => {
       if (e.data?.type === 'poll') apply(e.data.data as PollData);
       else if (e.data?.type === 'hello' && pollBus.leader && last) bc?.postMessage({ type: 'poll', data: last });
+      else if (e.data?.type === 'wake' && pollBus.leader) wake?.();
     };
     bc.postMessage({ type: 'hello' });
   } catch { bc = null; }
-  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
-  if (locks) {
-    // only the tab that holds the lock polls; when it closes, the lock passes to another tab
-    locks.request('chub-poll-leader', { signal: abort.signal }, () => loop()).catch(() => {});
-  } else {
-    void loop();
-  }
+  leaseTick();
+  leaseTimer = setInterval(leaseTick, RENEW_MS);
+  closing = false;
+  addEventListener('pagehide', onPageHide);
+  addEventListener('pageshow', onPageShow);
   document.addEventListener('visibilitychange', onVisible);
 }
 
-function onVisible() { if (!document.hidden) wake?.(); }
+/** Shown again: take over from a hidden leader and poll at once. Hidden: write the flag now so a visible tab can take over. */
+function onVisible() {
+  leaseTick();
+  if (!document.hidden) wake?.();
+}
 
 export function stopPolling() {
   pollBus.running = false;
-  abort?.abort();
+  stepDown();
+  if (leaseTimer) clearInterval(leaseTimer);
+  leaseTimer = undefined;
+  dropLease();
+  removeEventListener('pagehide', onPageHide);
+  removeEventListener('pageshow', onPageShow);
   bc?.close();
   bc = null;
   wake?.();
@@ -129,5 +201,8 @@ export function stopPolling() {
   cursor = undefined;
 }
 
-/** Ask the leader to poll right now (after posting a message, saving a setting...). */
-export function pollNow() { wake?.(); }
+/** Ask the leader to poll right now (after posting a message, saving a setting...), also from a tab that is not the leader. */
+export function pollNow() {
+  if (pollBus.leader) wake?.();
+  else bc?.postMessage({ type: 'wake' });
+}

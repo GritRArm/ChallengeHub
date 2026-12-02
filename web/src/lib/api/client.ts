@@ -8,6 +8,7 @@
  */
 import { checkVersion } from '../version';
 import { t } from '../i18n.svelte';
+import { uid } from '../uid';
 import { pollBus, subscribe as onPoll } from '../poll.svelte';
 import type {
   Api, AppState, Board, BoardRow, Card, Channel, ChatMember, ChatMute, ChatPhoto, SearchHit, ChallengeFull, ChallengeLite, ControlState, PoolSizes, LibFolder, AutoSplit, DiffItem, EvalDetail, Latency, Me,
@@ -423,7 +424,7 @@ export const client: Api = {
     return (r.messages as any[]).map((m) => toMessage(m, r.users, channel)); // eslint-disable-line @typescript-eslint/no-explicit-any
   },
   async send(channel, text, replyTo, photos) {
-    const r = await post<any>(`/api/channels/${channel}/messages`, { body: text, reply_to: replyTo ?? null, client_msg_id: crypto.randomUUID(), ...(photos?.length ? { attachments: photos } : {}) }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const r = await post<any>(`/api/channels/${channel}/messages`, { body: text, reply_to: replyTo ?? null, client_msg_id: uid(), ...(photos?.length ? { attachments: photos } : {}) }); // eslint-disable-line @typescript-eslint/no-explicit-any
     return toMessage(r.message, r.users, channel);
   },
   async react(id, kind) { await post(`/api/messages/${id}/reactions`, { kind }); },
