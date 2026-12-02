@@ -5,15 +5,27 @@ This is the day-to-day guide. Installing is in `docs/offline-install.md`. Changi
 
 ## First time (once)
 
+Home shows **First steps** until your first challenge exists. Each line opens the page where you do it, and gets a
+tick when it is done. (These pages are also in the account menu › **Admin**.)
+
 1. **Create your account.** Open the hub's address (for example `http://192.168.45.10:8090`). Enter the
    **setup code**. You can find it in the server window or in `data/SETUP_CODE.txt`. Then choose your user
    name and password.
-2. **Admin › Gogs.** Enter the Gogs address (`http://192.168.45.220:3000`) and the `challenge-bot` token.
-   The page tests the connection. To make the token, sign in to Gogs as challenge-bot, then open
-   Settings › Applications › Generate new token.
-3. **Admin › Health › Calibrate.** This checks the sandbox and measures this computer. Run it again after you
-   move the hub to another PC.
-4. **Admin › Classes.** Add your years and classes, for example 2025 · 2-A.
+2. **Connect Gogs** (the hub reads the students' code through a normal Gogs account called `challenge-bot`).
+   - IT creates the account `challenge-bot` once (`docs/it-request-gogs.md`). It must **not** be an admin.
+   - Make its token in Gogs: sign in as **challenge-bot** › the avatar (top right) › **Your Settings** ›
+     **Applications** › **Generate New Token** › name it `challenge-hub` › **Generate Token**. Gogs shows a long code
+     (40 letters and digits) **only once**: copy it now.
+   - In the hub: **First steps › Connect Gogs** (Admin › Gogs). Address `http://192.168.45.220:3000`, bot user
+     `challenge-bot`, paste the token › **Save and test** › type your password. Green **Connected** = done.
+   - **Token refused** means the code was not copied whole, or the token was deleted: make a new one. **Not
+     reachable** means the address is wrong or Gogs is off.
+   - Keep the token like a password: never post it in chat. The hub shows only its last 4 characters. If it leaks,
+     delete it in Gogs (Settings › Applications › Delete), make a new one and paste it again.
+3. **Check the sandbox: Admin › Health › Calibrate.** This checks the sandbox and measures this computer. Run it
+   again after you move the hub to another PC.
+4. **Add classes: Admin › Classes.** Add your years and classes, for example 2025 · 2-A.
+5. **Images**, then **Make your first challenge** (below).
 
 ## Students and validators
 

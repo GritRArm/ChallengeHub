@@ -4,7 +4,7 @@ from __future__ import annotations
 from starlette.requests import Request
 from starlette.routing import Route
 
-from .. import audit, commits, config, db, groups, security
+from .. import audit, clock, commits, config, db, groups, security
 from ..webutil import ApiError, api, body, fields, not_found, ok, path_int, require_password
 
 
@@ -87,9 +87,13 @@ def gogs_settings(request: Request):
     try:
         who = commits.client().whoami()
         result["whoami"] = who.name
-        db.set_setting("gogs.health", {"state": "ok", "since": None, "failures": 0})
+        db.set_setting("gogs.health", {"state": "ok", "since": clock.iso(), "failures": 0})
     except Exception as e:
         result["test_error"] = type(e).__name__
+        # the same states the repo watch writes (watch.py), so the badge and the commit block agree with the test
+        state = {"Unauthorized": "token_rejected", "Forbidden": "forbidden", "Unreachable": "unreachable",
+                 "BadResponse": "unreachable"}.get(type(e).__name__, "unknown")
+        db.set_setting("gogs.health", {"state": state, "since": clock.iso(), "failures": 0, "detail": type(e).__name__})
     return ok(result)
 
 

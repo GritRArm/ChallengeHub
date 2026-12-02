@@ -18,6 +18,7 @@
   import { notifIcon, notifLink, notifText } from '../lib/notif';
   import { optimistic } from '../lib/optimistic';
   import { navTabs } from './tabs';
+  import { adminPath } from '../lib/paths';
   import { ago } from '../lib/format';
 
   const slug = $derived(slugNow());
@@ -82,7 +83,7 @@
 
   <span class="spacer"></span>
 
-  {#if role === 'teacher'}
+  {#if role === 'teacher' && slug}
     <a class="btn sm ghost tvbtn" href={isMock ? `/tv/${slug}` : `/c/${slug}/control#g-status`} use:link data-tip={t('nav.show_on_screen')}><Icon name="monitor" size={16} /><span>{t('nav.tv')}</span></a>
   {/if}
 
@@ -111,7 +112,7 @@
       <a class="mi" href="/settings/gogs" use:link onclick={close}><Icon name="user" size={16} />{t('nav.account')}</a>
       <a class="mi" href="/settings/appearance" use:link onclick={close}><Icon name="palette" size={16} />{t('nav.appearance')}</a>
       <a class="mi" href="/challenges" use:link onclick={close}><Icon name="list-checks" size={16} />{t('nav.all_challenges')}</a>
-      {#if role === 'teacher'}<a class="mi" href="/c/{slug}/admin" use:link onclick={close}><Icon name="shield" size={16} />{t('nav.admin')}</a>{/if}
+      {#if role === 'teacher'}<a class="mi" href={adminPath(slug)} use:link onclick={close}><Icon name="shield" size={16} />{t('nav.admin')}</a>{/if}
       <button class="mi" onclick={() => { close(); void signOut(); }}><Icon name="log-out" size={16} />{t('nav.sign_out')}</button>
     {/snippet}
   </Popover>

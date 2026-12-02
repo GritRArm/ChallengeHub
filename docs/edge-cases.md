@@ -45,6 +45,7 @@ UI Playwright.
 | P-27 | Remove a user | Anonymized as "Removed user #id": history kept, login blocked, open entries withdrawn first. | A |
 | P-28 | Removed user in finalized results | Frozen under the anonymous name. Teacher is asked to export CSV first. | A |
 | P-29 | Self-edit | Nickname once per 7 days, avatar and password. Other fields: teacher or re-verify. | A |
+| P-30 | No challenge yet (fresh install) | Admin pages also work at `/admin/…` (people, classes, Gogs, site, health, audit). Challenge tabs open the challenge list; Control opens the new-challenge wizard; no TV button. Teacher Home shows First steps (Gogs, sandbox, classes, images, first challenge) with ticks from the real state; students and validators see "No challenge yet". No link may point at `/c//`. | UI |
 
 ## G — Gogs ownership & repos
 | ID | Case | Rule | Test |

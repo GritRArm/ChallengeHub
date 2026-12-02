@@ -13,6 +13,7 @@
   import { chatUnreadTotal } from '../lib/poll.svelte';
   import { session, ui, slugNow, signOut } from '../lib/session.svelte';
   import { navTabs } from './tabs';
+  import { chPath } from '../lib/paths';
 
   const slug = $derived(slugNow());
   const role = $derived(session.me?.role ?? 'student');
@@ -22,7 +23,7 @@
   const items = $derived(all.filter((x) => x.id !== 'group' && x.id !== 'groups').map((x) => ({ ...x, on: x.on.includes(name) })));
   const chatBadge = $derived(isMock ? ui.chatUnread : chatUnreadTotal());
   const more = $derived([
-    ...(role === 'student' ? [{ id: 'kit', href: `/c/${slug}/kit`, icon: 'download' }] : []),
+    ...(role === 'student' ? [{ id: 'kit', href: chPath(slug, '/kit'), icon: 'download' }] : []),
     ...all.filter((x) => x.id === 'group' || x.id === 'groups').map((x) => ({ id: x.id, href: x.href, icon: x.icon })),
     { id: 'challenges', href: '/challenges', icon: 'list-checks' },
     { id: 'appearance', href: '/settings/appearance', icon: 'palette' },

@@ -43,7 +43,7 @@
     if (bc && ch.state !== 'draft') f.push(t('control.st.evals_done', { n: bc.evals_total }));
     if (health) {
       f.push(sandboxOk ? t('control.st.sandbox_ok') : t('control.st.sandbox_warn'));
-      if (health.gogs.state !== 'ok') f.push(t('control.st.gogs_warn', { state: health.gogs.state }));
+      if (health.gogs.state !== 'ok') f.push(t('control.st.gogs_warn', { state: t(`gogs_state.${health.gogs.state}`) }));
       f.push(t('control.st.disk', { gb: health.disk.free_gb }));
     }
     return f;

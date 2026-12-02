@@ -36,6 +36,13 @@ const routes: ExtRoute[] = [
   { path: '/c/:slug/admin/audit', component: lazy(() => import('./views/teacher/Audit.svelte')), roles: T, nav: 'admin' },
   { path: '/c/:slug/admin/health', component: lazy(() => import('./views/teacher/Health.svelte')), roles: T, nav: 'admin' },
   { path: '/c/:slug/admin/entrants', component: lazy(() => import('./views/teacher/Entrants.svelte')), roles: T, nav: 'admin' },
+  // The school-wide admin pages also work before the first challenge exists (fresh install: connect Gogs, calibrate, classes)
+  { path: '/admin', component: lazy(() => import('./views/teacher/Users.svelte')), roles: T, nav: 'admin' },
+  { path: '/admin/classes', component: lazy(() => import('./views/teacher/Classes.svelte')), roles: T, nav: 'admin' },
+  { path: '/admin/gogs', component: lazy(() => import('./views/teacher/Gogs.svelte')), roles: T, nav: 'admin' },
+  { path: '/admin/site', component: lazy(() => import('./views/teacher/Site.svelte')), roles: T, nav: 'admin' },
+  { path: '/admin/audit', component: lazy(() => import('./views/teacher/Audit.svelte')), roles: T, nav: 'admin' },
+  { path: '/admin/health', component: lazy(() => import('./views/teacher/Health.svelte')), roles: T, nav: 'admin' },
   // Validator tools (teacher sees them too)
   { path: '/c/:slug/validate', component: lazy(() => import('./views/validator/Code.svelte')), roles: STAFF, nav: 'data' },
   { path: '/c/:slug/validate/flags', component: lazy(() => import('./views/validator/Flags.svelte')), roles: STAFF, nav: 'data' },

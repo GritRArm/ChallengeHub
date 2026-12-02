@@ -159,3 +159,42 @@ def test_L01_open_check_explains_with_numbers(client, cfg):
     texts = _json.load(open("static/texts/en.json"))
     for c in r["problems"] + r["warnings"]:
         assert f"control.problem.{c.split(':')[0]}" in texts, c                 # every item has plain words
+
+
+def test_G25_save_and_test_records_the_real_result(client, cfg, monkeypatch):
+    """Admin › Gogs "Save and test": a refused token must show "Token refused" (and block commits, like the repo
+    watch does), not keep an old "Connected"; a good token sets "Connected" again; Gogs down shows "Not reachable"."""
+    from types import SimpleNamespace as NS
+    from hub import commits, gogs
+    setup_teacher(client, cfg)
+    answer = {"e": None}
+
+    class FakeGogs:
+        def whoami(self):
+            if answer["e"]:
+                raise answer["e"]
+            return NS(name="challenge-bot", id=5)
+    monkeypatch.setattr(commits, "client", lambda: FakeGogs())
+    body = {"password": "Correct-Horse-9", "base_url": "http://gogs.lan:3000", "bot_user": "challenge-bot", "token": "a" * 40}
+    r = client.put("/api/admin/gogs", json=body).json()
+    assert r["whoami"] == "challenge-bot" and db.get_setting("gogs.health")["state"] == "ok"
+    answer["e"] = gogs.Unauthorized("401", status=401)
+    r = client.put("/api/admin/gogs", json={**body, "token": "b" * 40}).json()
+    assert r["test_error"] == "Unauthorized"
+    assert client.get("/api/admin/gogs").json()["health"]["state"] == "token_rejected"
+    try:
+        commits._gogs_health_blocks()
+        raise AssertionError("commits must be blocked while the token is refused")
+    except Exception as e:
+        assert "gogs_token_rejected" in str(getattr(e, "code", e))
+    answer["e"] = gogs.Unreachable("connection refused")
+    client.put("/api/admin/gogs", json=body)
+    assert db.get_setting("gogs.health")["state"] == "unreachable"
+    answer["e"] = None
+    client.put("/api/admin/gogs", json=body)
+    assert db.get_setting("gogs.health")["state"] == "ok"
+    import json as _json
+    for f, prefix in (("static/texts/en.teacher.json", "gogs.state."), ("static/texts/en.json", "gogs_state.")):
+        texts = _json.load(open(f))
+        for st in ("ok", "unknown", "token_rejected", "forbidden", "unreachable"):     # every state the hub writes has words
+            assert prefix + st in texts, prefix + st

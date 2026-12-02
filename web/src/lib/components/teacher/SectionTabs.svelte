@@ -9,6 +9,7 @@
   import { link } from '../../router.svelte';
   import { tt } from '../../teacherTexts.svelte';
   import { session } from '../../session.svelte';
+  import { adminPath, chPath } from '../../paths';
 
   let { area, slug, active, children }: { area: 'data' | 'admin' | 'validate'; slug: string; active: string; children?: Snippet } = $props();
   const TABS: Record<string, { id: string; path: string; icon: string; teacher?: boolean }[]> = {
@@ -27,7 +28,9 @@
       { id: 'ties', path: '/ties', icon: 'scale', teacher: true },
     ],
   };
-  const tabs = $derived(TABS[area].filter((x) => !x.teacher || session.me?.role === 'teacher'));
+  // with no challenge yet only the school-wide admin pages exist (Entrants belongs to a challenge)
+  const tabs = $derived(TABS[area].filter((x) => (!x.teacher || session.me?.role === 'teacher') && (slug || x.id !== 'entrants')));
+  const href = (path: string) => (area === 'admin' ? adminPath(slug, path) : `/c/${slug}/${area}${path}`);
 </script>
 
 <div class="head">
@@ -37,9 +40,9 @@
 <nav class="tabs noscrollbar" aria-label={tt(`${area}.title`)}>
   <div class="seg">
     {#each tabs as x (x.id)}
-      <a class="tab" href="/c/{slug}/{area}{x.path}" use:link aria-current={active === x.id ? 'page' : undefined} class:on={active === x.id}><Icon name={x.icon} size={15} />{tt(`${area}.tab.${x.id}`)}</a>
+      <a class="tab" href={href(x.path)} use:link aria-current={active === x.id ? 'page' : undefined} class:on={active === x.id}><Icon name={x.icon} size={15} />{tt(`${area}.tab.${x.id}`)}</a>
     {/each}
-    {#if area === 'admin'}<a class="tab" href="/c/{slug}/control" use:link><Icon name="settings" size={15} />{tt('admin.tab.control')}</a>{/if}
+    {#if area === 'admin'}<a class="tab" href={chPath(slug, '/control', '/challenges/new')} use:link><Icon name="settings" size={15} />{tt('admin.tab.control')}</a>{/if}
   </div>
 </nav>
 

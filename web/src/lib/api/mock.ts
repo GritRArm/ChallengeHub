@@ -182,7 +182,8 @@ function startTicks() {
 
 /* ---------- people, chat, notifications, needs-you ---------- */
 const ago = (min: number) => iso(NOW - min * 60_000);
-const meUser = (): Me => ({ id: 3, name: 'Minsu Park', nickname: ME_USER, role, avatar: null, entrant_id: 3 });
+// status 'active': a signed-in member, so the session loads the challenge list like the real hub does
+const meUser = (): Me => ({ id: 3, name: 'Minsu Park', nickname: ME_USER, role, avatar: null, entrant_id: 3, status: 'active' });
 const PEOPLE = ['Aiko', 'Lucas', 'Minsu', 'Priya', 'Omar', 'Sofia', 'Kenji', 'Elena', 'Tariq', 'Hana', 'Ms. Reyes'];
 const authors: Record<string, { id: number; name: string; role: Role }> = Object.fromEntries(
   PEOPLE.map((n, i) => [n, { id: i + 1, name: n, role: n === 'Ms. Reyes' ? 'teacher' : n === 'Tariq' ? 'validator' : 'student' }]));

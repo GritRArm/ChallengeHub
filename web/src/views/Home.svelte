@@ -1,6 +1,8 @@
 <!--
   Home.svelte
   Shows: Home. Teacher: next-eval countdown, counters and the "Needs you" queue with one-click actions and a 10 s undo. Student: own rank, score, latest eval cards, leaders.
+         Before the first challenge exists (fresh install): the teacher gets "First steps" (views/home/FirstSteps) next to Needs you;
+         students and validators get "No challenge yet" with a link to the challenge list.
   API data: api.board(slug) and live updates (BoardStore), api.needsYou(), api.resolveNeeds(id, action).
 -->
 <script lang="ts">
@@ -22,6 +24,8 @@
   import { toast } from '../lib/toast.svelte';
   import { ago } from '../lib/format';
   import { dur } from '../lib/prefs.svelte';
+  import { adminPath } from '../lib/paths';
+  import FirstSteps from './home/FirstSteps.svelte';
 
   const slug = $derived(slugNow());
   // svelte-ignore state_referenced_locally
@@ -29,9 +33,13 @@
   let needs = $state<NeedsItem[] | null>(null);
   /** Actions wait 10 s for Undo. Leaving Home does them at once (never silently drops an approval). */
   const timers = new Map<number, { timer: number; run: () => void }>();
-  onMount(() => { void store.start(); if (session.me?.role === 'teacher') api.needsYou().then((n) => (needs = n)).catch(() => (needs = [])); });
+  let started = false;
+  // the board loads once a challenge is known (also when it becomes known after this page appeared)
+  $effect(() => { if (slug && !started) { started = true; store.slug = slug; void store.start(); } });
+  onMount(() => { if (session.me?.role === 'teacher') api.needsYou().then((n) => (needs = n)).catch(() => (needs = [])); });
   onDestroy(() => { store.stop(); timers.forEach((x) => { clearTimeout(x.timer); x.run(); }); timers.clear(); });
 
+  const none = $derived(!slug);                                       // no challenge yet: nothing to load from a board
   const b = $derived(store.board);
   const ch = $derived(b?.challenge);
   const teacher = $derived(session.me?.role === 'teacher');
@@ -49,7 +57,7 @@
   function act(item: NeedsItem, action: string) {
     if (!needs) return;
     const href = item.actions.find((a) => a.id === action)?.href;
-    if (href) { navigate(href.replace('{slug}', slug)); return; }      // a link: open the page, keep the item
+    if (href) { navigate(href.replace('/c/{slug}/admin', adminPath(slug)).replace('{slug}', slug)); return; }   // a link: open the page, keep the item
     const idx = needs.findIndex((n) => n.id === item.id);
     needs = needs.filter((n) => n.id !== item.id);
     const label = item.actions.find((a) => a.id === action)?.label ?? action;
@@ -65,6 +73,7 @@
     <div class="col" style="gap:2px"><h1>{t(hello)}{session.me ? `, ${session.me.nickname}` : ''}</h1><span class="sub">{ch?.title ?? ''}</span></div>
   </div>
 
+  {#if !none}
   <div class="kpis">
     <div class="kpi glass nx">
       <span class="k-label">{t('home.next_eval')}</span>
@@ -81,8 +90,17 @@
       <div class="kpi glass"><span class="k-label">{t('evals.counted')}</span><span class="k-num">{mine.evals_counted}<small>/{ch?.min_evals}</small></span><span class="k-sub">{t('home.commit')} <code>{mine.commit?.sha7}</code></span></div>
     {/if}
   </div>
+  {/if}
 
   <div class="cols">
+    {#if none && teacher}
+      <FirstSteps />
+    {:else if none}
+      <section class="glass nonech">
+        <div class="empty"><div class="ico"><Icon name="trophy" size={22} /></div><h3>{t('home.none_title')}</h3><p>{t('home.none_body')}</p>
+          <a class="btn primary" href="/challenges" use:link><Icon name="list-checks" size={16} />{t('home.none_btn')}</a></div>
+      </section>
+    {/if}
     {#if teacher}
       <section class="glass need" aria-label={t('home.needs_you')}>
         <header><h2>{t('home.needs_you')}</h2>{#if needs}<span class="chip accent num">{needs.length}</span>{/if}</header>
@@ -101,6 +119,8 @@
           {/each}
         {/if}
       </section>
+    {:else if none}
+      <!-- students and validators: the "No challenge yet" card above is all -->
     {:else if validator}
       <section class="glass me" aria-label={t('home.desk')}>
         <header><h2>{t('home.desk')}</h2></header>
@@ -126,6 +146,7 @@
       </section>
     {/if}
 
+    {#if !none}
     <section class="glass lead">
       <header><h2>{t('home.leaders')}</h2><a class="btn sm ghost" href="/c/{slug}/board" use:link>{t('nav.board')}<Icon name="chevron-right" size={14} /></a></header>
       {#if b}
@@ -139,6 +160,7 @@
         <div class="acts q"><a class="btn sm" href="/tv/{slug}" use:link><Icon name="monitor" size={15} />{t('nav.tv')}</a><a class="btn sm" href="/c/{slug}/control" use:link><Icon name="settings" size={15} />{t('nav.admin')}</a></div>
       {/if}
     </section>
+    {/if}
   </div>
 </div>
 
@@ -148,6 +170,7 @@
   header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; } header .btn { margin-left: auto; }
   .need, .me, .lead { padding-bottom: 8px; overflow: clip; min-width: 0; }
   .cols > * { min-width: 0; }
+  .nonech { grid-column: 1 / -1; } .nonech .btn { margin-top: 10px; }
   .item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: 'ic tx ago' 'ic btns btns'; gap: 4px 12px; padding: 12px 16px; border-top: 1px solid var(--border); align-items: center; }
   .ic { grid-area: ic; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-md); background: var(--accent-1); color: var(--accent-5); align-self: start; }
   .ic.alert { background: var(--wait-bg); color: var(--wait); } .ic.final { background: var(--top-bg); color: var(--top); }
