@@ -28,8 +28,8 @@ final evaluation decides the ranking.
    cd ChallengeHub-1.0.0/linux
    sudo ./install.sh
    ```
-4. Open `http://<hub-PC-address>:8090` in a browser. Create the first teacher account with the one-time setup
-   code that the installer prints (it is also in `data/SETUP_CODE.txt`).
+4. Open `http://<hub-PC-address>:8090` in a browser. Choose **Set up** and create the first teacher account with
+   the one-time setup code that the installer prints (lost it? `sudo chub setup-code`).
 
 You need a 64-bit Intel/AMD PC with 8 GB memory, 4 cores and 50 GB free disk (20 GB minimum). The full
 steps, with what to do when something goes wrong, are in `README-offline-install.md` in the USB folder and in
