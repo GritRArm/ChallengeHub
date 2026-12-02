@@ -11,7 +11,8 @@ rm -rf "$DEST"; mkdir -p "$DEST"/{source,node,python,wheels}
 echo "  project source"
 tar -C "$REPO" --exclude='./.venv' --exclude='./.tools' --exclude='./.git' --exclude='./data' --exclude='./data-dev' \
     --exclude='./bundle/out' --exclude='*/node_modules' --exclude='__pycache__' --exclude='*.pyc' --exclude='.pytest_cache' \
-    --exclude='./tests/ui/screens' --exclude='./.claude' -cf - . | gzip -6 > "$DEST/source/challenge-hub-source.tar.gz"
+    --exclude='./tests/ui/screens' --exclude='./.claude' \
+    --exclude='./docs/manuals/build' --exclude='./static/preview' -cf - . | gzip -6 > "$DEST/source/challenge-hub-source.tar.gz"
 
 echo "  Node.js $NODE_VER and the web packages"
 cp "$CACHE/$NODE_FILE" "$DEST/node/"

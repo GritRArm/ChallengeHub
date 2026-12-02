@@ -8,6 +8,8 @@ names=("$@"); [ ${#names[@]} -eq 0 ] && names=($(ls src/*.md | xargs -n1 basenam
 rc=0
 for n in "${names[@]}"; do
   echo "######## $n"
+  # a LibreOffice lock left by a killed run makes the headless load ask "file in use?" and fail (seen 2026-12-02)
+  rm -f "build/.~lock.$n.docx#" "build/.~lock.$n.pdf#"
   if [ ! -f src/$n.md ]; then echo "ERROR: src/$n.md does not exist"; rc=1; continue; fi
   python3 tools/mdocx.py src/$n.md build/$n.docx >/dev/null || true             # pass 1 (problems are reported by pass 2 and check.py)
   python3 tools/to_pdf.py build/$n.docx >/dev/null 2>&1                          # PDF + contents entries

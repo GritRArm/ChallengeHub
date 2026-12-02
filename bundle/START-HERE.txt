@@ -15,6 +15,8 @@ WINDOWS 10/11 (needs virtualization in the BIOS; uses WSL2):
 OTHER FOLDERS
     devkit\        tools to change the program with no internet (see devkit/README.md)
     student-kit\   what students need to test their model on their own PC
+    manuals\       the manuals (PDF to read, Word to edit): start with CHUB-TCH (teacher)
+                   or CHUB-INS (installing); CHUB-DEV is for people who change the code
     README-offline-install.md   the full guide with every step
 
 If something is damaged the installer says which file; copy the folder again.

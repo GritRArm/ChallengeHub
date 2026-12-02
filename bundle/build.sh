@@ -3,8 +3,9 @@
 #
 #     bundle/out/ChallengeHub-<version>/{linux,windows,devkit,student-kit,MANIFEST.sha256,START-HERE.txt}
 #
-# Usage: bundle/build.sh [--no-wsl] [--no-devkit] [--no-student-kit] [--rebuild-image] [--rebuild-ui] [--zst]
+# Usage: bundle/build.sh [--no-wsl|--linux-only] [--no-devkit] [--no-student-kit] [--rebuild-image] [--rebuild-ui] [--zst]
 #   --no-wsl          skip the big Windows part (chub-wsl.tar, WSL installer)
+#   --linux-only      no Windows at all: --no-wsl, and a student kit without the Windows Python
 #   --rebuild-image   rebuild the sandbox image even if bundle/out/chub-sandbox-1.tar is newer than its files
 #   --rebuild-ui      run the web build first (needs web/node_modules)
 #   --zst             also write ChallengeHub-<version>.tar.zst next to the folder
@@ -22,7 +23,7 @@ DEST="$OUT/ChallengeHub-$VERSION"
 
 DO_WSL=1 DO_DEVKIT=1 DO_STUDENT=1 REBUILD_IMAGE=0 REBUILD_UI=0 ZST=0
 for a in "$@"; do case "$a" in
-  --no-wsl) DO_WSL=0 ;; --no-devkit) DO_DEVKIT=0 ;; --no-student-kit) DO_STUDENT=0 ;;
+  --no-wsl) DO_WSL=0 ;; --linux-only) DO_WSL=0; export STUDENT_WINDOWS=0 ;; --no-devkit) DO_DEVKIT=0 ;; --no-student-kit) DO_STUDENT=0 ;;
   --rebuild-image) REBUILD_IMAGE=1 ;; --rebuild-ui) REBUILD_UI=1 ;; --zst) ZST=1 ;;
   -h|--help) sed -n '2,13p' "${BASH_SOURCE[0]}"; exit 0 ;;
   *) echo "unknown option $a" >&2; exit 2 ;; esac; done
@@ -126,6 +127,8 @@ install -m 755 "$HERE/linux/install.sh" "$HERE/linux/uninstall.sh" "$DEST/linux/
 install -m 644 "$HERE/linux/preflight.py" "$DEST/linux/"
 cp "$REPO/docs/offline-install.md" "$DEST/README-offline-install.md" 2>/dev/null || echo "  (docs/offline-install.md not found yet)"
 sed "s/@VERSION@/$VERSION/g" "$HERE/START-HERE.txt" | sed 's/$/\r/' > "$DEST/START-HERE.txt"
+# a Linux-only build (--no-wsl) has no windows folder: drop the WINDOWS paragraph (up to its blank line)
+[ "$DO_WSL" = 1 ] || sed -i '/^WINDOWS/,/^\r\?$/d' "$DEST/START-HERE.txt"
 # the manuals (built by docs/manuals/tools/build.sh): PDF to read, Word to edit
 if ls "$REPO/docs/manuals/build/"CHUB-*.pdf >/dev/null 2>&1; then
   mkdir -p "$DEST/manuals"

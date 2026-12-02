@@ -22,6 +22,8 @@ uv pip install --quiet --python "$DEST/python-linux/bin/python3" --require-hashe
 find "$DEST/python-linux/bin" -type f -not -name 'python*' -not -name 'pip*' -delete
 rm -rf "$DEST/python-linux/lib/python3.12/test" "$DEST/python-linux/lib/python3.12/idlelib" "$DEST/python-linux/lib/python3.12/lib2to3"
 
+# STUDENT_WINDOWS=0 (build.sh --linux-only): a Linux-only kit, without the 372 MB Windows Python and the .bat files
+if [ "${STUDENT_WINDOWS:-1}" = 1 ]; then
 echo "  Windows: python.org embeddable $WINPY_VER + win_amd64 wheels"
 mkdir -p "$DEST/python-windows"
 unzip -q "$CACHE/$WINPY_FILE" -d "$DEST/python-windows"
@@ -36,14 +38,17 @@ Lib\site-packages
 ..
 import site
 PTH
+fi
 cat > "$DEST/local_check.sh" <<'SH'
 #!/bin/sh
 # Check your miner offline:  ./local_check.sh --sample SAMPLE.zip [--miner FOLDER] [--show 3]
 cd "$(dirname "$0")" && exec ./python-linux/bin/python3 local_check.py "$@"
 SH
 chmod +x "$DEST/local_check.sh"
+if [ "${STUDENT_WINDOWS:-1}" = 1 ]; then
 printf '@echo off\r\ncd /d "%%~dp0"\r\n"%%~dp0python-windows\\python.exe" local_check.py %%*\r\n' > "$DEST/local_check.bat"
 printf '@echo off\r\ncd /d "%%~dp0"\r\n"%%~dp0python-windows\\python.exe" %%*\r\n' > "$DEST/python.bat"
+fi
 printf '#!/bin/sh\ncd "$(dirname "$0")" && exec ./python-linux/bin/python3 "$@"\n' > "$DEST/python.sh"; chmod +x "$DEST/python.sh"
 cat > "$DEST/START-HERE.txt" <<'TXT'
 STUDENT KIT (works offline, nothing to install)
@@ -59,4 +64,9 @@ STUDENT KIT (works offline, nothing to install)
    (+ scipy, which the scoring code of local_check needs).
    Windows 64-bit (Windows 10/11) and Linux x86-64 only. Training needs your own tools (PyTorch etc.); export to ONNX.
 TXT
+if [ "${STUDENT_WINDOWS:-1}" = 0 ]; then                    # Linux-only kit: say so, drop the Windows lines
+  sed -i -e '/Windows:  open a command window/d' -e 's#python.bat script.py   /   ./python.sh script.py#./python.sh script.py#' \
+      -e 's#Windows 64-bit (Windows 10/11) and Linux x86-64 only.#Linux x86-64 only (this kit has no Windows Python).#' \
+      -e 's#      Linux:    ./local_check.sh#      ./local_check.sh#' "$DEST/START-HERE.txt"
+fi
 du -sh "$DEST"/* | sed 's/^/    /'
